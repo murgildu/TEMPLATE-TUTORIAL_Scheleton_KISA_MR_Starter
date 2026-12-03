@@ -236,6 +236,8 @@ Things only the headset can tell: how it looks, whether the scale and speed feel
 
 ## Working rules
 
+The same rules, written for an AI agent that works on this repository, are in `.claude/skills/mr-template-workflow/SKILL.md`. Claude Code loads that file by itself; point any other agent at it. Keep the two in step.
+
 - One branch per build step or pair of steps. It is merged into `main` after its headset check passes.
 - The APK is built from the command line. Installing and testing on the headset is done by hand.
 - The README describes only what exists and is written for someone new to mixed reality. Status, decisions and plans go in this file.
