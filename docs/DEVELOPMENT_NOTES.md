@@ -8,26 +8,35 @@ Last updated 2026-12-03.
 
 | Step | Content | State |
 |---|---|---|
-| 1 | Skeleton: passthrough, Mobile renderer, logging, Quest export | Built and checked on desktop. Waiting for the headset check. |
-| 2 | Input rig: controllers and tracked hands, both able to pick up a ball | Built and checked on desktop. Waiting for the headset check. |
+| 1 | Skeleton: passthrough, Mobile renderer, logging, Quest export | Done. Passed on a Quest 3 on 2026-12-03. |
+| 2 | Input rig: controllers and tracked hands, both able to pick up a ball | Done. Passed on a Quest 3 on 2026-12-03. |
 | 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Not started |
 | 4 | Anchors: persistent spatial anchors placed with a pointer | Not started |
 | 5 | Toggles for passthrough, edit mode, wireframe and depth occlusion | Not started |
 | 6 | Finish: help panel, second prop | Not started |
 
-Steps 1 and 2 are on the branch `step-1-2-skeleton-and-rig`. Nothing has been run on a headset yet.
+Steps 1 and 2 are merged into `main`.
 
-### Headset check for steps 1 and 2
+### Headset result for steps 1 and 2
 
-1. The app opens into passthrough, not a black background.
-2. The log panel is about 1.4 m ahead and the ball hovers at chest height. The panel shows `"renderer":"mobile"` and a `Session has focus` entry with `alpha_blend`.
-3. With controllers: models visible, grip near the ball grabs it, release throws it onto the floor.
-4. Controllers down: hand meshes appear, a pinch near the ball grabs it, release drops it.
-5. Controllers picked up again mid-session: everything switches back.
-6. Open and close the system menu: the ball and the panel return in front of the user.
-7. Record from the log which actions and interaction profiles the headset reports for hands.
+Tested by hand on a Quest 3 on 2026-12-03.
 
-If hand pickup fails, swap the Vendors plugin back to 5.0.1 to find out whether the plugin version is the cause. 5.0.1 is the version the workshop project was proven on.
+| Check | Result |
+|---|---|
+| Opens into passthrough | Yes |
+| Controllers: grip grabs, release throws, ball lands at real floor height | Yes |
+| Hands: meshes appear, pinch grabs, release drops | Yes |
+| Switching between hands and controllers mid-session | Yes |
+| A hand mesh is drawn around a held controller | Yes, and it looks right |
+| Ranged grab | Works; acceptable for now |
+| Ball and panel return after the system menu | Yes |
+| Left-hand menu gesture produces `menu_button` | No. Hands cannot trigger anything bound to Menu. |
+| Errors in the log | None |
+
+Open from this test:
+
+- The log panel fills up with button and gesture entries, so the start-up lines could not be read back. Fixed in step 3 by keeping that stream off the panel.
+- The exact action and interaction-profile names for tracked hands still have to be read from the log file. `grip_click` was seen on the panel, but it is not yet known whether with hands or with controllers.
 
 ## Working rules
 
