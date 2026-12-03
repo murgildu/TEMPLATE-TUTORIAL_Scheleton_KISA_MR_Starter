@@ -13,7 +13,7 @@ Last updated 2026-12-03.
 | 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Done. Passed on a Quest 3 on 2026-12-03. |
 | 4 | Anchors: persistent spatial anchors placed with a pointer | Done. Passed on a Quest 3 on 2026-12-03. |
 | 5 | Toggles for passthrough, room overlays and anchors, and depth occlusion | Done. Passed on a Quest 3 on 2026-12-03. |
-| 6 | Finish: help panel, second prop | Done. Passed on a Quest 3 on 2026-12-03. |
+| 6 | Finish: help panel, second prop | Done. Passed on a Quest 3 on 2026-12-03, except that the help panel could end up behind a wall. The fix waits for its headset check. |
 
 All six steps are merged into `main`. The first version is complete. What comes next is in "Deferred".
 
@@ -172,7 +172,7 @@ What the log files showed:
 | Tokens after a room scan | Yes, after both scans of the third session |
 | Errors and warnings | None from the app. The engine printed the known `Viewport Texture` message twice at each start. |
 
-Reported by the tester only, since the log cannot show them: the help panel is readable and its tabs turn the page, and the log panel pins the room and the anchors.
+Reported by the tester only, since the log cannot show them: the help panel is readable, and the log panel pins the room and the anchors. The tabs of the help panel could not be clicked; see "Reported after the step 6 test" below.
 
 Not exercised in this test:
 
