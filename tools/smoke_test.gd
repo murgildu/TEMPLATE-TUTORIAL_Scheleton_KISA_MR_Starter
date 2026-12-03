@@ -2,8 +2,8 @@ extends SceneTree
 ## Desktop smoke test: runs the main stage without a headset and checks the
 ## behaviour that does not need one: physics, the start area, the pinch-to-grab
 ## adapter, the passthrough switch, the room blueprints, the controls, the
-## anchor token, placer and record, the view toggles, the cube, the help
-## panel, and the log.
+## anchor token, placer and record, the view toggles, the cube, the layout
+## of the panels, and the log.
 ##
 ## The headset's room scan and its anchors are replaced by stand-in entities
 ## that answer the same calls as an OpenXRFbSpatialEntity. Asking the real
@@ -89,11 +89,10 @@ func _initialize() -> void:
 	await _test_room_surfaces(stage)
 	await _test_room_mesh_and_controls(stage)
 	await _test_scene_capture(stage)
-	await _test_start_area_and_walls(stage)
 	await _test_anchor_token_and_placer(stage)
 	await _test_anchor_persistence(stage)
 	await _test_view_toggles(stage)
-	await _test_cube_and_help_panel(stage)
+	await _test_cube_and_panels(stage)
 	await _test_log(stage)
 
 	print("SMOKE RESULT: %d failure(s)" % _failures)
@@ -270,91 +269,6 @@ func _test_scene_capture(stage: Node3D) -> void:
 	capture._on_scene_capture_completed(false)
 	_check("a cancelled scan keeps the room",
 			"\n".join(log_node.recent(3)).contains("cancelled or failed"))
-
-
-func _test_start_area_and_walls(stage: Node3D) -> void:
-	var log_node := root.get_node("Log")
-	var area: Node3D = stage.get_node("StartArea")
-	var log_panel: Node3D = area.get_node("LogPanel")
-	var help_panel: Node3D = area.get_node("HelpPanel")
-	var ball: Node3D = area.get_node("Ball")
-	var log_spot := log_panel.position
-	var help_spot := help_panel.position
-
-	# A piece of wall one metre ahead of the user. The log panel belongs 1.4 m
-	# ahead, so it would end up behind it. The help panel is off to the side.
-	var wall_anchor := Node3D.new()
-	stage.add_child(wall_anchor)
-	wall_anchor.position = Vector3(-0.1, 1.3, -1.0)
-	var wall: StaticBody3D = load("res://blueprints/room/surface_wall.tscn").instantiate()
-	wall_anchor.add_child(wall)
-	wall.setup_scene(FakeEntity.new(PackedStringArray(["wall_face"])))
-	await _frames(3)
-
-	area.place()
-	await _frames(45)
-	var eye := Vector3(0.0, 1.6, 0.0)
-	_check("start area: a panel that would be behind a wall is brought in front of it",
-			log_panel.global_position.z > wall_anchor.position.z + 0.2, log_panel.global_position)
-	_check("start area: it keeps its height and its direction from the user",
-			is_equal_approx(log_panel.global_position.y, log_spot.y)
-			and Vector2(log_panel.global_position.x, log_panel.global_position.z).normalized().is_equal_approx(
-					Vector2(log_spot.x, log_spot.z).normalized()),
-			log_panel.global_position)
-	_check("start area: it is not brought closer than needed",
-			eye.distance_to(log_panel.global_position) > 0.6, eye.distance_to(log_panel.global_position))
-	_check("start area: what has free space stays where it was authored",
-			help_panel.position.is_equal_approx(help_spot) and ball.position.is_equal_approx(BALL_SPOT),
-			[help_panel.position, ball.position])
-	_check("start area: the log says what was moved",
-			"\n".join(log_node.recent(3)).contains('"brought_closer":["LogPanel"]'), "\n".join(log_node.recent(3)))
-
-	wall_anchor.queue_free()
-	await _frames(3)
-	area.place()
-	await _frames(45)
-	_check("start area: without the wall the panel is back at its authored spot",
-			log_panel.position.is_equal_approx(log_spot), log_panel.position)
-
-	# The room can arrive after the placement. Its arrival moves only what is
-	# then behind it: not the rest, and not a ball that was already dropped.
-	var cube: RigidBody3D = area.get_node("Cube")
-	var cube_spot := cube.global_position
-	ball.freeze = false
-	await _frames(90)
-	var ball_rest: Vector3 = ball.global_position
-	var placements: int = "\n".join(log_node.recent(500)).count("Placed in front of the user")
-
-	var late_anchor := Node3D.new()
-	stage.add_child(late_anchor)
-	late_anchor.position = Vector3(-0.1, 1.3, -1.0)
-	var late_wall: StaticBody3D = load("res://blueprints/room/surface_wall.tscn").instantiate()
-	late_anchor.add_child(late_wall)
-	late_wall.setup_scene(FakeEntity.new(PackedStringArray(["wall_face"])))
-	var low_anchor := Node3D.new()
-	stage.add_child(low_anchor)
-	low_anchor.position = Vector3(0.06, 0.9, -0.2)
-	var low_wall: StaticBody3D = load("res://blueprints/room/surface_wall.tscn").instantiate()
-	low_anchor.add_child(low_wall)
-	low_wall.setup_scene(FakeEntity.new(PackedStringArray(["wall_face"])))
-	await _frames(3)
-
-	stage.get_node("SceneCapture").room_loaded.emit()
-	await _frames(10)
-	_check("start area: a room that arrives late still gets the panel in front of it",
-			log_panel.global_position.z > late_anchor.position.z + 0.2, log_panel.global_position)
-	_check("start area: nothing else is placed again",
-			"\n".join(log_node.recent(500)).count("Placed in front of the user") == placements
-			and cube.global_position.is_equal_approx(cube_spot) and help_panel.position.is_equal_approx(help_spot))
-	_check("start area: a ball that was dropped is left where it lies, even behind a wall",
-			ball.global_position.distance_to(ball_rest) < 0.01 and ball_rest.y < low_anchor.position.y,
-			[ball_rest, ball.global_position])
-
-	late_anchor.queue_free()
-	low_anchor.queue_free()
-	await _frames(3)
-	area.place()
-	await _frames(45)
 
 
 func _test_anchor_token_and_placer(stage: Node3D) -> void:
@@ -634,56 +548,83 @@ func _test_view_toggles(stage: Node3D) -> void:
 	await _frames(2)
 
 
-func _test_cube_and_help_panel(stage: Node3D) -> void:
+# Where a panel's left and right edges are, on the floor plan.
+func _edges(panel: Node3D, width: float) -> Array[Vector2]:
+	var centre := Vector2(panel.global_position.x, panel.global_position.z)
+	var along := Vector2(panel.global_basis.x.x, panel.global_basis.x.z).normalized() * width * 0.5
+	return [centre - along, centre + along]
+
+
+func _test_cube_and_panels(stage: Node3D) -> void:
 	var log_node := root.get_node("Log")
-	var cube: RigidBody3D = stage.get_node("StartArea/Cube")
-	var panel: Node3D = stage.get_node("StartArea/HelpPanel")
-	var body: StaticBody3D = panel.get_node("StaticBody3D")
-	var right_pointer: XRController3D = stage.get_node("XRRig/RightPointer")
-	var ray: RayCast3D = right_pointer.get_node("FunctionPointer/RayCast")
+	var area: Node3D = stage.get_node("StartArea")
+	var cube: RigidBody3D = area.get_node("Cube")
+	var hands: Node3D = area.get_node("HelpHands")
+	var log_panel: Node3D = area.get_node("LogPanel")
+	var controllers: Node3D = area.get_node("HelpControllers")
 
 	_check("cube: a second pickable, held still in the start area like the ball",
 			cube.has_method("pick_up") and cube.freeze and cube.collision_layer == 4,
 			[cube.freeze, cube.collision_layer])
 
-	var content: Control = panel.get_scene_instance()
-	var tabs := content.get_node("Tabs") as TabContainer if content else null
-	_check("help panel: shows a 2D scene with two pages", tabs != null and tabs.get_tab_count() == 2)
-	_check("help panel: is on the UI layer only, so the ball passes and the pointer hits",
-			body.collision_layer == 1 << 22 and (ray.collision_mask & body.collision_layer) != 0,
-			body.collision_layer)
-	_check("help panel: starts on the controller page", tabs != null and tabs.current_tab == 0)
-	if not tabs:
-		return
+	# The three panels, left to right, with their widths in metres.
+	var slate: Vector2 = log_panel.get_node("Slate").mesh.size
+	var row := [
+		[hands, hands.screen_size.x, hands.screen_size.y],
+		[log_panel, slate.x * log_panel.scale.x, slate.y * log_panel.scale.y],
+		[controllers, controllers.screen_size.x, controllers.screen_size.y],
+	]
+	var user := Vector2(area.global_position.x, area.global_position.z)
 
-	# Where the header of the second tab is, first on the 2D page, then in the room.
-	var header := tabs.get_tab_bar().get_tab_rect(1)
-	var pixel := tabs.get_tab_bar().get_global_rect().position + header.get_center()
-	var on_screen := Vector3(
-			(pixel.x / panel.viewport_size.x - 0.5) * panel.screen_size.x,
-			(0.5 - pixel.y / panel.viewport_size.y) * panel.screen_size.y,
-			0.0)
-	var target := panel.global_transform * on_screen
-	var eye := panel.global_transform * (on_screen + Vector3(0.0, 0.013, 0.6))
-	right_pointer.global_transform = Transform3D(Basis.looking_at(target - eye), eye)
-	await _frames(4)
-	_check("pointer: its ray hits the help panel", ray.is_colliding() and ray.get_collider() == body, ray.get_collider())
+	var far_enough := true
+	var facing := true
+	var at_eye_level := true
+	for entry: Array in row:
+		var panel: Node3D = entry[0]
+		var place := Vector2(panel.global_position.x, panel.global_position.z)
+		far_enough = far_enough and place.distance_to(user) >= 2.0
+		var normal := Vector2(panel.global_basis.z.x, panel.global_basis.z.z).normalized()
+		facing = facing and normal.dot((user - place).normalized()) > 0.99
+		at_eye_level = at_eye_level and panel.global_position.y - entry[2] * 0.5 > 0.8 \
+				and panel.global_position.y + entry[2] * 0.5 < 2.3
+	_check("panels: all three stand at least two metres away", far_enough)
+	_check("panels: each one faces the user", facing)
+	_check("panels: none reaches down to the floor or up past the ceiling", at_eye_level)
 
-	var right := XRControllerTracker.new()
-	right.name = &"right_hand"
-	XRServer.add_tracker(right)
-	await _frames(2)
+	var gaps := []
+	var apart := true
+	for index in row.size() - 1:
+		var left := _edges(row[index][0], row[index][1])
+		var right := _edges(row[index + 1][0], row[index + 1][1])
+		# How far apart the facing edges are, in metres and as seen by the user.
+		var metres := left[1].distance_to(right[0])
+		var degrees := rad_to_deg((left[1] - user).angle_to(right[0] - user))
+		gaps.append("%.2f m, %.1f deg" % [metres, degrees])
+		apart = apart and metres >= 0.2 and degrees >= 3.0
+	_check("panels: side by side with space between them", apart, gaps)
+	print("        gaps between the panels: ", gaps)
+
+	for panel: Node3D in [hands, controllers]:
+		var page: Control = panel.get_scene_instance()
+		var text := page.get_node("Page/Text") as RichTextLabel if page else null
+		_check("%s: a page of its own, and the text fits on it" % panel.name,
+				text != null and text.get_content_height() <= text.size.y and not text.get_v_scroll_bar().visible,
+				[text.get_content_height(), text.size] if text else "no page")
+		_check("%s: only shows text, so the pointer passes through it" % panel.name,
+				panel.get_node("StaticBody3D/CollisionShape3D").disabled)
+	_check("the two help pages show different content",
+			hands.get_scene_instance().get_node("Page/Title").text != controllers.get_scene_instance().get_node("Page/Title").text)
+
+	# A panel that does take pointer input is not a place for an anchor.
+	var placer := stage.get_node("AnchorPlacer")
+	var pointer: Node3D = stage.get_node("XRRig/RightPointer/FunctionPointer")
+	var body: StaticBody3D = controllers.get_node("StaticBody3D")
 	var asked_before: int = "\n".join(log_node.recent(500)).count("Asking the headset for an anchor")
-	await _press(right, &"trigger_click")
-	await _frames(3)
-	_check("help panel: a trigger press on a tab opens that page", tabs.current_tab == 1, tabs.current_tab)
+	placer._on_pointing_event(XRToolsPointerEvent.new(
+			XRToolsPointerEvent.Type.PRESSED, pointer, body, body.global_position, body.global_position))
 	_check("placer: a press on a panel places no anchor",
-			"\n".join(log_node.recent(500)).count("Asking the headset for an anchor") == asked_before)
-
-	XRServer.remove_tracker(right)
-	right_pointer.transform = Transform3D(Basis(), Vector3(0.3, 1.1, -0.35))
-	tabs.current_tab = 0
-	await _frames(2)
+			body.collision_layer == 1 << 22
+			and "\n".join(log_node.recent(500)).count("Asking the headset for an anchor") == asked_before)
 
 
 func _test_log(stage: Node3D) -> void:

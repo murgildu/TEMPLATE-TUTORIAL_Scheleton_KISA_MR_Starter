@@ -13,11 +13,11 @@ Last updated 2026-12-03.
 | 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Done. Passed on a Quest 3 on 2026-12-03. |
 | 4 | Anchors: persistent spatial anchors placed with a pointer | Done. Passed on a Quest 3 on 2026-12-03. |
 | 5 | Toggles for passthrough, room overlays and anchors, and depth occlusion | Done. Passed on a Quest 3 on 2026-12-03. |
-| 6 | Finish: help panel, second prop | Done. Passed on a Quest 3 on 2026-12-03, except that the help panel could end up behind a wall. The fix waits for its headset check. |
+| 6 | Finish: help panel, second prop | Done. Passed on a Quest 3 on 2026-12-03, except for the panels: the help panel's tabs could not be reached. The new layout waits for its headset check. |
 
 All six steps are merged into `main`. The first version is complete. What comes next is in "Deferred".
 
-One fix that followed the last test is on the branch `fix-panels-behind-walls` and waits for its headset check.
+A new layout of the panels, asked for after the last test, is on the branch `fix-panels-behind-walls` and waits for its headset check.
 
 ### Headset result for steps 1 and 2
 
@@ -172,32 +172,44 @@ What the log files showed:
 | Tokens after a room scan | Yes, after both scans of the third session |
 | Errors and warnings | None from the app. The engine printed the known `Viewport Texture` message twice at each start. |
 
-Reported by the tester only, since the log cannot show them: the help panel is readable, and the log panel pins the room and the anchors. The tabs of the help panel could not be clicked; see "Reported after the step 6 test" below.
+Reported by the tester only, since the log cannot show them: the help panel is readable, and the log panel pins the room and the anchors. The tabs of the help panel could not be clicked; see "After the step 6 test: the panels" below.
 
 Not exercised in this test:
 
 - **Depth occlusion with tracked hands.** The B button was not pressed in these sessions. Depth occlusion itself passed in the step 5 test, with controllers.
 - **A cancelled room scan.** Both scans reported success, the first after 3 seconds. The path for a failed or cancelled scan has only run in the desktop test.
 
-### Reported after the step 6 test: a panel behind a wall cannot be clicked
+### After the step 6 test: the panels
 
-The tester could not reach the `Hands` tab of the help panel. The panel stood further away than the real wall, and the laser ended at the wall.
+**Report 1.** The tester could not reach the `Hands` tab of the help panel. The panel stood further away than the real wall, and the laser ended at the wall.
 
 Cause: the start area put its children at fixed distances, 1.2 and 1.4 metres for the panels, whatever the room looked like. The pointer stops at the first collider it meets, and every piece of the room scan is one. Without depth occlusion the panel is still drawn, through the wall.
 
-Fix, on the branch `fix-panels-behind-walls`:
+**First fix, rejected.** `start_area.gd` cast a ray from the head to each child and brought a blocked child closer, in front of the wall. The tester's verdict was that the placement got worse: near a wall the panels came close and ended up on top of each other, because each one was moved on its own.
 
-- `start_area.gd` casts a ray from the head to each child against layers 1 and 21. A child that is behind a hit, or less than `clearance` (0.25 m) in front of one, is moved towards the user along the same line and at the same height, but not closer than `closest` (0.35 m).
-- `scene_capture.gd` emits `room_loaded` after its summary. In the stage that signal calls `StartArea.keep_clear()`, which repeats the check without placing anything again, and skips bodies that are no longer hovering. This covers a room that loads after the first placement.
-- Smoke test: a simulated wall one metre ahead, before and after the placement.
+**Report 2, the tester's preference.** The log panel can stand far away, since nothing on it is operated. The help panel should be split into its two pages, also far away, with enough space between the panels.
 
-Headset check for this fix:
+**What was built.**
 
-1. Stand about a metre from a wall, facing it, and start the app. Both panels are in front of the wall and the laser reaches the tabs of the help panel.
-2. The log panel's rolling part shows `Placed in front of the user` with `brought_closer`.
-3. In the middle of the room, the panels are where they were before.
+- The wall-aware placement is gone. `start_area.gd` and `scene_capture.gd` are as they were at the end of step 6.
+- Three panels in a row, 2.5 m ahead at a height of 1.5 m, each facing the user: `HelpHands` at 40 degrees to the left, `LogPanel` straight ahead, `HelpControllers` at 40 degrees to the right. The gaps are 0.38 m, about 8 degrees.
+- The panels are larger, so the text keeps the size it had: the log panel is scaled by 1.8, and the help pages are 1.14 x 0.855 m for 640 x 480 pixels.
+- The tabs are gone. `help_hands.tscn` and `help_controllers.tscn` are two 2D scenes, shown by two instances of `help_panel.tscn`.
+- The help pages have their collision switched off. They only show text, and a collider far away would catch the pointer on its way to a wall.
+- The smoke test checks distance, facing, height and the gaps of the three panels, and that the text of each page fits.
 
-Known limit: only the centre of each child is tested. A panel next to a wall that runs at a steep angle can still have an edge inside it.
+**What follows from this layout.**
+
+- In a room smaller than about five metres across, the panels stand behind a wall and are seen through it.
+- With depth occlusion on, a panel behind a real wall is hidden.
+- Nothing in the app is operated with the pointer except anchors. The README explains what a panel with buttons needs: its collision on, and a place where no room surface is in the way.
+- `AnchorPlacer` still acts on layer 21 only, so a clickable panel on layer 23 would not get anchors placed on it.
+
+Headset check:
+
+1. Three panels stand in a row ahead, readable from where you are, with clear gaps and none on top of another.
+2. The left one is about hands, the right one about controllers, and the log is in the middle with its two pinned lines.
+3. The laser passes through the help pages.
 
 ## Working rules
 
@@ -269,9 +281,8 @@ Notes on these:
 - Tokens are hidden through the manager's own `visible` property, which acts on the `XRAnchor3D` nodes. The token's own `visible` stays reserved for "located or not", so the two do not fight.
 - The pointer's laser is set to show only while it hits something. That also hides it when the pointer is switched off.
 - Hand removal is switched on with depth, so the hand meshes are not hidden by the real hands under them. Controller models get render priority -100 instead, below the depth node's -50.
-- The help panel is on physics layer 23 only. XR Tools' default for a 2D panel also includes layers 1 and 21, which would make the ball bounce off it and let a trigger press place an anchor on it. `AnchorPlacer` now acts on layer 21 only.
-- The help page has two tabs so that the pointer has something to click without any script. Buttons that drive the stage were left out: the page is instanced at run time, so their signals could not be wired in the editor.
-- The start area minds the room: see "Reported after the step 6 test". This replaces the earlier note that props do not need the room to exist. They do not, but panels that are operated with the pointer do.
+- The help pages are set to physics layer 23 only, for when their collision is switched on. XR Tools' default for a 2D panel also includes layers 1 and 21, which would make the ball bounce off it and let a trigger press place an anchor on it. `AnchorPlacer` acts on layer 21 only.
+- Buttons that drive the stage were left out of the help pages: a page is instanced at run time, so their signals could not be wired in the editor.
 - The hole-punch occluder of the workshop project is not in step 3. It has only ever run on the Compatibility renderer, and a wrong result would cover the room in opaque surfaces. It is listed under "Deferred" as the way to get occlusion on a Quest 2, which has no depth sensor.
 
 ## What the Vendors plugin does with anchors
@@ -353,7 +364,7 @@ All planned blueprints exist.
 | `blueprints/room/room_mesh.tscn` | The captured triangle mesh as a wireframe. Visual only. |
 | `blueprints/anchors/anchor_token.tscn` | Room Lab's orb-and-ring token as an `XRToolsInteractableArea`. |
 | `blueprints/props/cube.tscn` | A second pickable, inherited from the XR Tools pickable like the ball. |
-| `scenes/ui/help_panel.tscn` | An inherited scene of the XR Tools 2D-in-3D viewport, showing `scenes/ui/help_content.tscn`. |
+| `scenes/ui/help_panel.tscn` | An inherited scene of the XR Tools 2D-in-3D viewport. The stage instances it twice, showing `help_hands.tscn` and `help_controllers.tscn`. |
 
 ## Done when
 

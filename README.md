@@ -66,8 +66,7 @@ One unit in Godot is one metre in your room. The `XROrigin3D` node is the point 
 - A ball and a cube hover in front of you. Pick one up with a controller or with your hand, then drop or throw it. It lands on your real floor and furniture.
 - The right controller has a pointer. Point at a wall, the floor or a table and press the trigger to leave a small marker there: a **spatial anchor**. Markers stay where you put them and are still there the next time you start the app.
 - Three buttons change what you see: one hides the grids, markers and pointer, so only the ball and your room are left; one switches passthrough off, which leaves the grids as a drawing of your room in the dark; one switches on **depth occlusion**, so real things hide the virtual things behind them.
-- A help panel lists the controls. It is an ordinary 2D interface shown in the room: point at one of its tabs and press the trigger to turn the page.
-- A second panel shows the most recent log entries. Its bottom lines always say what room is loaded and how many anchors there are.
+- Three panels stand in a row two and a half metres ahead. The middle one shows the most recent log entries, and its bottom lines always say what room is loaded and how many anchors there are. The ones to its left and right list what hands and controllers can do. Those two are ordinary 2D interface pages shown in the room.
 - Each time the app regains focus, for example after you close the system menu or finish a room scan, the ball, the cube and the panels return in front of you.
 
 | Input | Action |
@@ -80,7 +79,6 @@ One unit in Godot is one metre in your room. The `XROrigin3D` node is the point 
 | Left controller, Y | Passthrough on or off |
 | Right controller, trigger while pointing at a surface | Place an anchor there |
 | Right controller, trigger while pointing at an anchor | Remove that anchor |
-| Right controller, trigger while pointing at the help panel | Click, as with a mouse |
 | Right controller, A | Place an anchor in mid-air, where the controller is |
 | Right controller, B | Depth occlusion on or off. It starts off. |
 
@@ -121,7 +119,7 @@ Without a headset the project still runs from the editor as a flat desktop previ
 |---|---|
 | `stages/` | Playable scenes. `mr_room.tscn` is the main scene and the one to open first. |
 | `scenes/xr/` | `xr_rig.tscn`, the player: head, controllers, hands. |
-| `scenes/ui/` | Panels shown in the room: `log_panel.tscn`, and `help_panel.tscn` with its 2D page `help_content.tscn`. |
+| `scenes/ui/` | Panels shown in the room: `log_panel.tscn`, and `help_panel.tscn` with the two 2D pages it shows, `help_hands.tscn` and `help_controllers.tscn`. |
 | `blueprints/` | Reusable scenes that get instanced, by hand or at run time: `props/` for things you handle (the ball and the cube), `room/` for the pieces of the real room, `anchors/` for the marker shown at a spatial anchor. |
 | `scripts/` | All GDScript. Each script has one job. |
 | `assets/` | `materials/` and `shaders/` for the room overlays, plus textures and models. |
@@ -166,8 +164,9 @@ MRRoom                       Node3D
 └── StartArea                Node3D                 scripts/start_area.gd
     ├── Ball                 XRToolsPickable        blueprints/props/ball.tscn
     ├── Cube                 XRToolsPickable        blueprints/props/cube.tscn
-    ├── HelpPanel            XRToolsViewport2DIn3D  scenes/ui/help_panel.tscn
-    └── LogPanel             Node3D                 scenes/ui/log_panel.tscn
+    ├── HelpHands            XRToolsViewport2DIn3D  scenes/ui/help_panel.tscn
+    ├── LogPanel             Node3D                 scenes/ui/log_panel.tscn
+    └── HelpControllers      XRToolsViewport2DIn3D  scenes/ui/help_panel.tscn
 ```
 
 | Node | What it does |
@@ -188,7 +187,7 @@ MRRoom                       Node3D
 | `DepthVisibility` | The same for the group `depth_occlusion`, which holds the depth node of the rig. Depth occlusion starts off. |
 | `Controls` | The button mapping. Each child turns one button of one hand into a `pressed` signal, and that signal is connected to a method in the Node dock. |
 | `FallbackFloor` | An invisible, infinite floor at `y = 0`, so dropped objects land somewhere even where the room scan has gaps. |
-| `StartArea` | Whatever should appear in front of the user. Its children are laid out in the editor as if the node's origin were the floor under the user's feet and -Z the direction they face. When the app gains focus, `place()` moves the node under the user's head and puts every child back at its authored spot. Physics bodies are held still there until something moves them. If the real room has no space for that layout, a child that would end up behind a wall or a cupboard is brought closer until it is in front of it. |
+| `StartArea` | Whatever should appear in front of the user. Its children are laid out in the editor as if the node's origin were the floor under the user's feet and -Z the direction they face. When the app gains focus, `place()` moves the node under the user's head and puts every child back at its authored spot. Physics bodies are held still there until something moves them. |
 | `SessionLog` | Writes the XR session's life cycle to the log. |
 
 The wiring between nodes is done with signal connections that you can see in the editor's Node dock:
@@ -196,7 +195,6 @@ The wiring between nodes is done with signal connections that you can see in the
 | Signal | Connected to | Effect |
 |---|---|---|
 | `StartXR.xr_started` | `StartArea.place()` | The ball, the cube and the panels appear in front of you. |
-| `SceneCapture.room_loaded` | `StartArea.keep_clear()` | Once the room is known, anything that was placed behind a wall is brought in front of it. |
 | `Controls/ScanRoom.pressed` | `SceneCapture.rescan()` | The left Menu button starts a room scan. |
 | `Controls/ToggleRoomMesh.pressed` | `RoomMeshVisibility.toggle()` | The left trigger shows or hides the wireframe. |
 | `Controls/ToggleOverlays.pressed` | `RoomOverlayVisibility.toggle()` | The left X button shows or hides the room overlays. |
@@ -249,9 +247,13 @@ XRRig                          XROrigin3D
 
 `blueprints/props/cube.tscn` is made the same way with a box. It hardly bounces and does not roll, which makes it the better object for checking that something stays on a table.
 
-### The help panel
+### The panels
 
-A headset app often needs ordinary 2D interface: a menu, a settings page, a score. You build it as a normal 2D scene with `Control` nodes, and XR Tools shows it in the room.
+Three panels stand in a row, 2.5 metres from the user, each turned to face them, with about 40 centimetres between one and the next. They only show information, so they can stand far away and out of the way of your hands.
+
+`LogPanel` in the middle is built from 3D nodes: a quad and `Label3D` text. It is 0.96 metres wide as a scene, and the stage scales it by 1.8 so the text is as readable at 2.5 metres as it would be close by.
+
+The two help pages are something else: ordinary **2D interface** shown in the room. A headset app often needs that for a menu, a settings page or a score. You build it as a normal 2D scene with `Control` nodes, and XR Tools shows it.
 
 `scenes/ui/help_panel.tscn` is an inherited scene of the XR Tools `objects/viewport_2d_in_3d.tscn`. That scene has three parts:
 
@@ -261,28 +263,20 @@ A headset app often needs ordinary 2D interface: a menu, a settings page, a scor
 | A quad | Shows that texture in the room. |
 | A `StaticBody3D` | Gives the pointer something to hit, and turns its events into mouse events inside the 2D scene: a trigger press becomes a click at the spot the laser points at. |
 
-The properties set on the panel:
+The stage instances it twice, as `HelpHands` and `HelpControllers`, and gives each one its own 2D scene in the **Scene** property: `help_hands.tscn` and `help_controllers.tscn`. Each of those is a `PanelContainer` with a title and a `RichTextLabel`, and has no script.
+
+The properties set in `help_panel.tscn`:
 
 | Property | Value | Why |
 |---|---|---|
-| **Scene** | `scenes/ui/help_content.tscn` | The 2D scene to show. |
 | **Viewport Size** | 640 x 480 | The size of the 2D scene in pixels. |
-| **Screen Size** | 0.64 x 0.48 | The size of the quad in metres. One pixel is one millimetre. |
-| **Collision Layer** | 23 only | The default also includes layers 1 and 21. Without layer 1 the ball passes through the panel, and without layer 21 a trigger press on it places no anchor. |
-| **Update Mode** | Throttled, 15 a second | The page hardly changes, so it does not need redrawing every frame. |
+| **Screen Size** | 1.14 x 0.855 | The size of the quad in metres. At 2.5 metres that makes the text about as large as on the log panel. |
+| **Enabled** | Off | Switches the collision off. The pages only show text, so the pointer should pass through them to whatever is behind. |
+| **Collision Layer** | 23 only | For when you switch the collision on. The default also includes layers 1 and 21: with layer 1 the ball would bounce off the panel, and with layer 21 a trigger press on it would place an anchor. |
+| **Update Mode** | Throttled, 2 a second | The pages do not change, so they need no redrawing every frame. |
 | **Unshaded** | On | The page is not darkened by the scene's light. |
 
-`help_content.tscn` has no script. It is a `PanelContainer` holding a `TabContainer` with two `RichTextLabel` pages, and the tabs work because the pointer's clicks arrive as mouse clicks.
-
-### Why the start area minds the walls
-
-In mixed reality you can place a virtual object where a real wall is, and without depth occlusion it is simply drawn over the wall, as if you could see through it. The pointer cannot follow. Its ray stops at the first thing it hits, and the wall of the room scan is in the way, so a panel behind a wall can be seen but not clicked.
-
-`StartArea` therefore checks every child it places. It casts a ray from your head to the child, against physics layers 1 and 21, where the pieces of the room are. If the ray hits something before it has passed the child by 25 centimetres, the child is moved towards you along the same line, at the same height, until it is that far in front of the hit. A child with free space behind it stays where it was authored.
-
-The room can load after the start area has been placed, so the check runs a second time when `SceneCapture` emits `room_loaded`. That second pass moves only what is behind something. It leaves a ball or a cube alone once you have picked it up or dropped it.
-
-Only the centre of each child is measured. The 25 centimetres are there to cover half the width of a panel.
+**A panel with buttons** needs two more things. Switch **Enabled** on, so the pointer can hit it. And put it where nothing of the room is in the way: the pointer stops at the first thing it hits, and every wall and piece of furniture of the room scan is such a thing. A panel behind a real wall is drawn all the same, as if you saw it through the wall, but the laser ends at the wall and you cannot click it. Keep such a panel within about a metre of the user.
 
 ### The scripts
 
@@ -294,7 +288,7 @@ Only the centre of each child is measured. The 25 centimetres are there to cover
 | `select_button_pickup.gd` | Both `FunctionPickup` nodes | Lets a pinch grab on runtimes that report hands as a simple controller. See [Hands and controllers](#7-hands-and-controllers). |
 | `controller_visuals.gd` | Both `…ControllerVisuals` nodes, and `RightPointer` | Hides its node, and so the controller model, the hints or the pointer's laser, while a tracked hand, not a controller, drives the tracker. |
 | `passthrough_switch.gd` | `PassthroughSwitch` | Passthrough on or off. |
-| `start_area.gd` | `StartArea` | Brings its children in front of the user, and keeps them in front of the real room. |
+| `start_area.gd` | `StartArea` | Brings its children in front of the user. |
 | `scene_capture.gd` | `SceneCapture` | The room scan: missing, requested, finished, cancelled, not permitted. |
 | `room_surface.gd` | `blueprints/room/room_surface.tscn` and its variants | Builds one piece of the room from an entity of the scan. |
 | `room_mesh.gd` | `blueprints/room/room_mesh.tscn` | Builds the wireframe of the captured room mesh. |
@@ -453,7 +447,7 @@ The materials are in `assets/materials/`. They all use `assets/shaders/room_grid
 | You cancel the scan | Nothing changes. |
 | The app may not read spatial data | `SceneCapture` asks for the permission and loads the room once it is granted. |
 
-Entities arrive one by one, and the headset does not say when the last one has come. `SceneCapture` waits for half a second of silence and then writes one summary to the log, for example `Room loaded: 9 pieces {"floor":1,"wall_face":4,"table":1,…}`. The log panel keeps that entry on its bottom line until the room changes. `SceneCapture` then emits `room_loaded`, for nodes that need the room to be there.
+Entities arrive one by one, and the headset does not say when the last one has come. `SceneCapture` waits for half a second of silence and then writes one summary to the log, for example `Room loaded: 9 pieces {"floor":1,"wall_face":4,"table":1,…}`. The log panel keeps that entry on its bottom line until the room changes.
 
 ## 9. Anchors
 
@@ -540,7 +534,7 @@ The settings changed from their defaults are **Collide With Areas**, on because 
 
 The pointer's parent is a third controller node for the right hand, `RightPointer`, which follows the **aim** pose: the pose that points where the controller points. It carries `controller_visuals.gd`, so the laser disappears while a tracked hand drives the tracker. A hand cannot press the trigger, so it cannot place anchors.
 
-The same pointer operates the help panel. `AnchorPlacer` only acts on bodies in physics layer 21, which the panel is not in, so a click on the panel places nothing.
+The same pointer can operate 2D panels, as described under [The panels](#the-panels). `AnchorPlacer` only acts on bodies in physics layer 21, which such a panel is not in, so a click on a panel places nothing.
 
 ### The record
 
@@ -646,7 +640,7 @@ The project uses the layer numbers of XR Tools, so its ready-made nodes work wit
 | 3 | Pickable Objects | The ball and the cube while they are free |
 | 17 | Held Objects | The ball or the cube while it is held |
 | 21 | Pointable Objects | Every piece of the room, solid or not, and every anchor token, so the pointer can hit them |
-| 23 | UI Objects | The help panel |
+| 23 | UI Objects | 2D panels that take pointer input. The two help pages only show text and have their collision switched off. |
 
 A pickable object collides with layers 1, 2 and 3, and with held objects and hands (17 and 18). Layer 1 is why the ball lands on the floor and on your table. The pointer looks at layers 21 and 23 only, so its ray passes through the ball.
 
@@ -717,7 +711,7 @@ grep -v ' DEBUG ' logs_from_headset/mr_starter.log
 | `[anchors] Anchor 3FA2C1 removed {…}` | An anchor was removed from the headset and from the record. |
 | `[anchors] Saved anchors loaded {"in_room":3,"saved":3}` | The headset has answered for every saved anchor. If `in_room` is lower than `saved`, some could not be loaded; a warning names each. |
 | `[controls] ScanRoom: menu_button on left_hand` | A mapped button was pressed. Written at level *Debug*, so it is in the files but not on the panel. |
-| `[start_area] Placed in front of the user {…,"brought_closer":["LogPanel"]}` | The ball, the cube and the panels were brought to you. `brought_closer` lists what had to be moved in front of a wall. |
+| `[start_area] Placed in front of the user` | The ball, the cube and the panels were brought to you. |
 
 ### Common problems
 
@@ -732,8 +726,8 @@ grep -v ' DEBUG ' logs_from_headset/mr_starter.log
 | The trigger places nothing | The pointer only reacts to room surfaces and tokens. Without a room scan there is nothing to point at: scan the room, or use the A button. If the log warns that the headset could not create the anchor, check `extensions/meta/anchor_api` in the project settings. |
 | An anchor is in the record but its token does not show | The headset has not recognised the place yet. Look around the spot where you left it, in good light. A warning that it could not be loaded means the headset no longer has it. |
 | The ball is not where you are | Open and close the system menu. Regaining focus places the start area again. |
-| A panel is uncomfortably close | You are standing near a wall or a cupboard, and the panel was brought in front of it. Step back, then open and close the system menu. |
-| The laser does not reach a panel | Something of the room scan is between you and the panel. The pointer stops at the first thing it hits. Move so that you see the panel freely, or open and close the system menu to place everything again. |
+| A panel shows through a wall | The panels stand 2.5 metres ahead of where you were when the app gained focus. In a smaller room that is behind the wall, and without depth occlusion virtual things are drawn over everything real. Step back and open and close the system menu, or move the panels in `StartArea`. |
+| A panel disappears when depth occlusion is on | It stands behind a real wall, and depth occlusion hides what is behind real things. |
 | No controller models | Check `extensions/meta/render_model` in the project settings and `meta_xr_features/render_model` in the export preset. |
 | The B button changes nothing | Look for a `[depth]` entry. A warning that the headset cannot measure depth is normal on a Quest 2. |
 | With depth occlusion on, grids and tokens flicker or vanish | They lie exactly on real surfaces, and the depth measurement is coarse. Hide them with X, or switch depth off while you edit. |
@@ -789,7 +783,7 @@ What these checks cannot tell you is how the app behaves on a headset. Passthrou
 
 **Attach your own object to an anchor.** Make a scene with a `setup_scene(entity)` method and assign it to **Scene** on the `AnchorManager` node. Whatever you put in the dictionary passed to `create_anchor()` comes back as `entity.custom_data`, also after a restart, so that is where to keep what the object needs to rebuild itself.
 
-**Show your own 2D interface in the room.** Build it as a 2D scene with `Control` nodes. Make a new inherited scene of `addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn`, assign your scene to **Scene**, set **Viewport Size** and **Screen Size**, and reduce **Collision Layer** to layer 23. To react to a button of your interface from the stage, call `connect_scene_signal()` on the panel, or connect inside your 2D scene.
+**Show your own 2D interface in the room.** Build it as a 2D scene with `Control` nodes. Instance `scenes/ui/help_panel.tscn` under `StartArea` and assign your scene to **Scene**. If it has buttons, switch **Enabled** on and keep it close enough that no wall is in the way. To react to one of its buttons from the stage, call `connect_scene_signal()` on the panel, or connect inside your 2D scene.
 
 **Show or hide a set of nodes with a button.** Put the nodes in a group. Add a `Node` with `scripts/group_visibility.gd` to the stage and set its **Group**. Then connect a button's `pressed` signal to its `toggle()` method. It also works for nodes that are created later.
 

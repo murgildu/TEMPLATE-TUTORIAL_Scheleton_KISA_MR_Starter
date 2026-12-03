@@ -9,10 +9,6 @@ extends Node
 ## Log entries use two tags. "room" says what is loaded at the moment, and the
 ## log panel keeps the newest of those in view. "scan" follows a scan request.
 
-## Emitted when every piece of the room has been created, at start and after
-## each scan.
-signal room_loaded
-
 ## The Scene Manager, a child of the XROrigin3D.
 @export var scene_manager: OpenXRFbSceneManager
 
@@ -116,7 +112,6 @@ func _log_summary() -> void:
 		total += count
 	Log.info("room", "Room loaded: %d pieces" % total, _label_counts)
 	_label_counts = {}
-	room_loaded.emit()
 
 
 func _has_scene_permission() -> bool:

@@ -26,6 +26,8 @@
 [ext_resource type="Script" path="res://scripts/anchor_persistence.gd" id="24_anchor_persistence"]
 [ext_resource type="PackedScene" path="res://blueprints/props/cube.tscn" id="25_cube"]
 [ext_resource type="PackedScene" path="res://scenes/ui/help_panel.tscn" id="26_help_panel"]
+[ext_resource type="PackedScene" path="res://scenes/ui/help_hands.tscn" id="27_help_hands"]
+[ext_resource type="PackedScene" path="res://scenes/ui/help_controllers.tscn" id="28_help_controllers"]
 
 [sub_resource type="Environment" id="Environment_passthrough"]
 background_mode = 1
@@ -160,13 +162,20 @@ position = Vector3(0.12, 1.1, -0.45)
 [node name="Cube" parent="StartArea" instance=ExtResource("25_cube")]
 position = Vector3(-0.12, 1.1, -0.45)
 
-[node name="HelpPanel" parent="StartArea" instance=ExtResource("26_help_panel")]
-position = Vector3(0.72, 1.15, -1.2)
-rotation = Vector3(0, -0.541052, 0)
+[node name="HelpHands" parent="StartArea" instance=ExtResource("26_help_panel")]
+position = Vector3(-1.607, 1.5, -1.915)
+rotation = Vector3(0, 0.698132, 0)
+scene = ExtResource("27_help_hands")
 
 [node name="LogPanel" parent="StartArea" instance=ExtResource("6_log_panel")]
-position = Vector3(-0.2, 1.15, -1.4)
+position = Vector3(0, 1.5, -2.5)
+scale = Vector3(1.8, 1.8, 1.8)
 pinned_tags = PackedStringArray("room", "anchors")
+
+[node name="HelpControllers" parent="StartArea" instance=ExtResource("26_help_panel")]
+position = Vector3(1.607, 1.5, -1.915)
+rotation = Vector3(0, -0.698132, 0)
+scene = ExtResource("28_help_controllers")
 
 [connection signal="pointing_event" from="XRRig/RightPointer/FunctionPointer" to="AnchorPlacer" method="_on_pointing_event"]
 [connection signal="pressed" from="Controls/PlaceAnchorAtHand" to="AnchorPlacer" method="place_at_pointer"]
@@ -177,7 +186,6 @@ pinned_tags = PackedStringArray("room", "anchors")
 [connection signal="pressed" from="Controls/ToggleRoomMesh" to="RoomMeshVisibility" method="toggle"]
 [connection signal="visibility_changed" from="RoomOverlayVisibility" to="XRRig/AnchorManager" method="set_visible"]
 [connection signal="visibility_changed" from="RoomOverlayVisibility" to="XRRig/RightPointer/FunctionPointer" method="set_enabled"]
-[connection signal="room_loaded" from="SceneCapture" to="StartArea" method="keep_clear"]
 [connection signal="xr_failed_to_initialize" from="StartXR" to="StartArea" method="place"]
 [connection signal="xr_started" from="StartXR" to="AnchorPersistence" method="load_saved"]
 [connection signal="xr_started" from="StartXR" to="StartArea" method="place"]

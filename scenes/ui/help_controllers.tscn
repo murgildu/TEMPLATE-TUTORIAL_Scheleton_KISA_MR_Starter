@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_background"]
+content_margin_left = 28.0
+content_margin_top = 22.0
+content_margin_right = 28.0
+content_margin_bottom = 20.0
+bg_color = Color(0.025, 0.045, 0.067, 1)
+
+[node name="HelpControllers" type="PanelContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_background")
+
+[node name="Page" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="Page"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.388, 0.835, 0.894, 1)
+theme_override_font_sizes/font_size = 26
+text = "CONTROLLERS"
+
+[node name="Text" type="RichTextLabel" parent="Page"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/normal_font_size = 22
+bbcode_enabled = true
+text = "[table=2][cell padding=0,4,26,4][color=#63d5e4]Either grip[/color][/cell][cell]Pick up. Release to drop or throw.[/cell]
+[cell padding=0,4,26,4][color=#63d5e4]Left Menu[/color][/cell][cell]Scan the room[/cell]
+[cell padding=0,4,26,4][color=#63d5e4]Left trigger[/color][/cell][cell]Room mesh[/cell]
+[cell padding=0,4,26,4][color=#63d5e4]Left X[/color][/cell][cell]Overlays, anchors and pointer[/cell]
+[cell padding=0,4,26,4][color=#63d5e4]Left Y[/color][/cell][cell]Passthrough[/cell]
+[cell padding=0,4,26,4][color=#63d5e4]Right trigger[/color][/cell][cell]Place an anchor, or remove the one pointed at[/cell]
+[cell padding=0,4,26,4][color=#63d5e4]Right A[/color][/cell][cell]Anchor in mid-air[/cell]
+[cell padding=0,4,26,4][color=#63d5e4]Right B[/color][/cell][cell]Depth occlusion[/cell][/table]"
