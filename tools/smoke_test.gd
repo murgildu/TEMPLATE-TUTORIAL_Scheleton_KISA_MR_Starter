@@ -3,7 +3,7 @@ extends SceneTree
 ## behaviour that does not need one: physics, the start area, the pinch-to-grab
 ## adapter, the passthrough switch, the room blueprints, the controls, the
 ## anchor token, placer and record, the view toggles, the cube, the layout
-## of the panels, and the log.
+## of the panels, the wandering plushie, and the log.
 ##
 ## The headset's room scan and its anchors are replaced by stand-in entities
 ## that answer the same calls as an OpenXRFbSpatialEntity. Asking the real
@@ -93,6 +93,7 @@ func _initialize() -> void:
 	await _test_anchor_persistence(stage)
 	await _test_view_toggles(stage)
 	await _test_cube_and_panels(stage)
+	await _test_plushie(stage)
 	await _test_log(stage)
 
 	print("SMOKE RESULT: %d failure(s)" % _failures)
@@ -627,6 +628,125 @@ func _test_cube_and_panels(stage: Node3D) -> void:
 			and "\n".join(log_node.recent(500)).count("Asking the headset for an anchor") == asked_before)
 
 
+# Puts the plushie somewhere, standing still and facing a given way.
+func _stand(plushie: RigidBody3D, at: Vector3, yaw: float) -> void:
+	plushie.freeze = false
+	plushie.global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	plushie.linear_velocity = Vector3.ZERO
+	plushie.angular_velocity = Vector3.ZERO
+
+
+# Makes the plushie walk straight on for as long as the test lasts.
+func _march(plushie: RigidBody3D) -> void:
+	plushie._heading = plushie.global_rotation.y
+	plushie._walking = true
+	plushie._time_left = 1000.0
+
+
+func _test_plushie(stage: Node3D) -> void:
+	var log_node := root.get_node("Log")
+	var area: Node3D = stage.get_node("StartArea")
+	var plushie: RigidBody3D = area.get_node("Plushie")
+	var animations: AnimationPlayer = plushie.get_node("Model/AnimationPlayer")
+
+	area.place()
+	await _frames(60)
+	_check("plushie: a pickable on the pickable layer", plushie.has_method("pick_up") and plushie.collision_layer == 4)
+	_check("plushie: standing on the floor it is let go, and stays upright",
+			not plushie.freeze and absf(plushie.global_position.y) < 0.03 and plushie.global_basis.y.dot(Vector3.UP) > 0.999,
+			[plushie.freeze, plushie.global_position, plushie.global_basis.y])
+
+	# Left alone for half a minute it should have walked somewhere.
+	var start := plushie.global_position
+	var furthest := 0.0
+	var walked := false
+	var upright := true
+	for frame in 1800:
+		await physics_frame
+		furthest = maxf(furthest, Vector2(plushie.global_position.x - start.x, plushie.global_position.z - start.z).length())
+		walked = walked or animations.current_animation == "Walk"
+		upright = upright and plushie.global_basis.y.dot(Vector3.UP) > 0.999
+	_check("plushie: left alone it wanders off", furthest > 0.3, "%.2f m" % furthest)
+	_check("plushie: it plays its walk animation, and never tips over", walked and upright, [walked, upright])
+
+	# A wall half a metre ahead, and the plushie marching straight at it.
+	var wall_anchor := Node3D.new()
+	stage.add_child(wall_anchor)
+	wall_anchor.position = Vector3(6.0, 0.3, 5.5)
+	var wall: StaticBody3D = load("res://blueprints/room/surface_wall.tscn").instantiate()
+	wall_anchor.add_child(wall)
+	wall.setup_scene(FakeEntity.new(PackedStringArray(["wall_face"])))
+	_stand(plushie, Vector3(6.0, 0.02, 6.0), 0.0)
+	await _frames(5)
+	_march(plushie)
+	var nearest := INF
+	for frame in 600:
+		await physics_frame
+		nearest = minf(nearest, plushie.global_position.z - wall_anchor.position.z)
+	_check("plushie: it walks up to a wall and turns away instead of pushing through",
+			nearest > 0.05 and nearest < 0.3 and absf(plushie._heading) > 1.0,
+			["nearest %.2f m" % nearest, "heading %.2f" % plushie._heading])
+	_check("plushie: the log says why it turned", "\n".join(log_node.recent(500, 0)).contains("Plushie turns away from"))
+	wall_anchor.queue_free()
+
+	# A table top one metre by sixty centimetres. It must stay on it.
+	var table_anchor := Node3D.new()
+	table_anchor.position = Vector3(-6.0, 0.75, 6.0)
+	table_anchor.rotation.x = -PI / 2.0
+	stage.add_child(table_anchor)
+	var table: StaticBody3D = load("res://blueprints/room/surface_furniture.tscn").instantiate()
+	table_anchor.add_child(table)
+	table.setup_scene(FakeEntity.new(PackedStringArray(["table"])))
+	await _frames(3)
+	_stand(plushie, Vector3(-6.0, 0.8, 6.0), 0.3)
+	await _frames(30)
+	var table_height := plushie.global_position.y
+	_march(plushie)
+	var lowest := INF
+	var roamed := 0.0
+	for frame in 2400:
+		await physics_frame
+		lowest = minf(lowest, plushie.global_position.y)
+		roamed = maxf(roamed, Vector2(plushie.global_position.x + 6.0, plushie.global_position.z - 6.0).length())
+		if plushie._time_left < 900.0:
+			_march(plushie)
+	_check("plushie: on a table it walks about and turns back at every edge",
+			lowest > table_height - 0.02 and roamed > 0.15 and table_height > 0.7,
+			["table %.2f" % table_height, "lowest %.2f" % lowest, "roamed %.2f m" % roamed])
+	_check("plushie: the log names the edge", "\n".join(log_node.recent(500, 0)).contains("turns away from an edge"))
+	table_anchor.queue_free()
+
+	# Picked up, held at an angle, and let go.
+	_stand(plushie, Vector3(0.0, 0.02, -0.6), 0.0)
+	await _frames(20)
+	var left: XRController3D = stage.get_node("XRRig/LeftController")
+	var pickup: Node3D = left.get_node("FunctionPickup")
+	plushie._walking = false
+	plushie._time_left = 1000.0
+	left.global_position = plushie.global_position + Vector3(0.0, 0.15, 0.05)
+	await _frames(6)
+	pickup._update_closest_object()
+	left.button_pressed.emit("select_button")
+	await _frames(5)
+	_check("plushie: a hand picks it up", plushie.is_picked_up(), pickup.closest_object)
+	left.global_transform = Transform3D(Basis(Vector3.RIGHT, 1.2), Vector3(0.0, 1.0, -0.6))
+	await _frames(20)
+	_check("plushie: held, it follows the hand at any angle and plays its held animation",
+			plushie.global_basis.y.dot(Vector3.UP) < 0.9 and animations.current_animation == "PickedUp"
+			and plushie.global_position.y > 0.5,
+			[plushie.global_basis.y, animations.current_animation, plushie.global_position])
+	left.button_released.emit("select_button")
+	await _frames(120)
+	_check("plushie: let go, it lands on its feet and is free to walk again",
+			not plushie.is_picked_up() and not plushie.freeze
+			and plushie.global_basis.y.dot(Vector3.UP) > 0.999 and absf(plushie.global_position.y) < 0.03,
+			[plushie.freeze, plushie.global_basis.y, plushie.global_position])
+
+	left.transform = Transform3D(Basis(), Vector3(-0.3, 1.1, -0.35))
+	area.place()
+	await _frames(45)
+
+
 func _test_log(stage: Node3D) -> void:
 	var log_node := root.get_node("Log")
 	var panel_text: String = stage.get_node("StartArea/LogPanel/Text").text
@@ -642,7 +762,9 @@ func _test_log(stage: Node3D) -> void:
 			"Placed in front of the user", "ScanRoom: menu_button on left_hand"]:
 		_check("log has: " + expected, everything.contains(expected))
 
-	_check("log panel shows what happened", panel_text.contains("Anchor 012345 removed"), panel_text)
+	var newest: String = log_node.recent(1, 1)[0]
+	_check("log panel shows what happened last",
+			stage.get_node("StartArea/LogPanel/Text").text.ends_with(newest.left(88)), newest)
 	_check("log panel leaves out the button stream", not panel_text.contains("Pressed select_button"))
 	_check("the button stream is still available on request",
 			"\n".join(log_node.recent(500, 0)).contains("Pressed select_button"))

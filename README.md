@@ -64,6 +64,7 @@ One unit in Godot is one metre in your room. The `XROrigin3D` node is the point 
 - It shows controller models while you hold the controllers, and hand meshes while your hands are tracked. You can switch between the two at any time.
 - It loads the headset's scan of your room. Every floor, wall and piece of furniture the headset knows gets a tinted grid and a label, and becomes solid for virtual objects.
 - A ball and a cube hover in front of you. Pick one up with a controller or with your hand, then drop or throw it. It lands on your real floor and furniture.
+- A small plushie walks about on your floor. It turns away from your walls and furniture. Pick it up and put it on a table, and it walks about on the table without falling off.
 - The right controller has a pointer. Point at a wall, the floor or a table and press the trigger to leave a small marker there: a **spatial anchor**. Markers stay where you put them and are still there the next time you start the app.
 - Three buttons change what you see: one hides the grids, markers and pointer, so only the ball and your room are left; one switches passthrough off, which leaves the grids as a drawing of your room in the dark; one switches on **depth occlusion**, so real things hide the virtual things behind them.
 - Three panels stand in a row two and a half metres ahead. The middle one shows the most recent log entries, and its bottom lines always say what room is loaded and how many anchors there are. The ones to its left and right list what hands and controllers can do. Those two are ordinary 2D interface pages shown in the room.
@@ -120,9 +121,9 @@ Without a headset the project still runs from the editor as a flat desktop previ
 | `stages/` | Playable scenes. `mr_room.tscn` is the main scene and the one to open first. |
 | `scenes/xr/` | `xr_rig.tscn`, the player: head, controllers, hands. |
 | `scenes/ui/` | Panels shown in the room: `log_panel.tscn`, and `help_panel.tscn` with the two 2D pages it shows, `help_hands.tscn` and `help_controllers.tscn`. |
-| `blueprints/` | Reusable scenes that get instanced, by hand or at run time: `props/` for things you handle (the ball and the cube), `room/` for the pieces of the real room, `anchors/` for the marker shown at a spatial anchor. |
+| `blueprints/` | Reusable scenes that get instanced, by hand or at run time: `props/` for things you handle (the ball, the cube and the plushie), `room/` for the pieces of the real room, `anchors/` for the marker shown at a spatial anchor. |
 | `scripts/` | All GDScript. Each script has one job. |
-| `assets/` | `materials/` and `shaders/` for the room overlays, plus textures and models. |
+| `assets/` | `materials/` and `shaders/` for the room overlays, and `models/` for imported 3D models with their textures. |
 | `art_source/blender/` | Editable Blender sources. |
 | `tools/` | Developer scripts for checking and debugging. They are not exported with the app. |
 | `addons/` | Godot XR Tools and Godot OpenXR Vendors, unmodified. |
@@ -164,6 +165,7 @@ MRRoom                       Node3D
 └── StartArea                Node3D                 scripts/start_area.gd
     ├── Ball                 XRToolsPickable        blueprints/props/ball.tscn
     ├── Cube                 XRToolsPickable        blueprints/props/cube.tscn
+    ├── Plushie              XRToolsPickable        blueprints/props/plushie.tscn
     ├── HelpHands            XRToolsViewport2DIn3D  scenes/ui/help_panel.tscn
     ├── LogPanel             Node3D                 scenes/ui/log_panel.tscn
     └── HelpControllers      XRToolsViewport2DIn3D  scenes/ui/help_panel.tscn
@@ -247,6 +249,28 @@ XRRig                          XROrigin3D
 
 `blueprints/props/cube.tscn` is made the same way with a box. It hardly bounces and does not roll, which makes it the better object for checking that something stays on a table.
 
+### The plushie
+
+`blueprints/props/plushie.tscn` is a creature that lives in your room. It shows how little it takes to make a virtual thing behave as if the real room were there for it: the room scan already gave every floor, wall and table a collision shape, so ordinary physics queries are enough.
+
+```
+Plushie              XRToolsPickable (a RigidBody3D)    scripts/wanderer.gd
+├── CollisionShape3D                                    a capsule
+├── Model            the imported model                 assets/models/plushie/GodotPlushie.glb
+│   └── AnimationPlayer                                 Walk, Idle, PickedUp and 16 more
+├── GroundRay        RayCast3D, down from its middle    is it standing on something?
+├── FrontRay         RayCast3D, ahead                   is something in the way?
+└── EdgeRay          RayCast3D, down a step ahead       does the ground go on?
+```
+
+- **It is a pickable**, like the ball: an inherited scene of the XR Tools `pickable.tscn`. Hands and controllers grab it with no extra work.
+- **Its senses are three `RayCast3D` nodes.** They look at physics layer 1, *Static World*, where the solid pieces of the room are. You can see and move them in the editor.
+- **`wanderer.gd` decides what to do** from those three answers, every physics step. In a hand or in the air it plays the held animation and does nothing else. On the ground it alternates between walking and resting. While walking it turns away when `FrontRay` hits something or `EdgeRay` hits nothing, which is how it avoids walls and stays on a table.
+- **It moves by setting its own velocity** along the ground and leaving the vertical part to gravity. Rotation around the two horizontal axes is locked (**Axis Lock** in the Inspector), so it cannot fall over. The lock is lifted while it is held, and when you let go it is set back on its feet.
+- **The model brings its own animations.** A `.glb` file is imported as a scene with an `AnimationPlayer`. The script only names which clip belongs to which state. The walking speed is chosen to match the walk clip, so the feet do not slide.
+
+It starts on the floor in front of you. `StartArea` holds physics bodies still until something touches them, but the plushie lets itself go as soon as `GroundRay` finds ground under it.
+
 ### The panels
 
 Three panels stand in a row, 2.5 metres from the user, each turned to face them, with about 40 centimetres between one and the next. They only show information, so they can stand far away and out of the way of your hands.
@@ -296,6 +320,7 @@ The properties set in `help_panel.tscn`:
 | `environment_depth.gd` | `EnvironmentDepth` in the rig | Asks the headset to measure depth while the node is visible, and to stop when it is hidden. |
 | `controller_model.gd` | Both `Model` nodes in the rig | Makes the controller model draw before the depth is written, so depth occlusion does not hide it. |
 | `xr_button.gd` | The children of `Controls` | Turns one button of one hand into a signal. |
+| `wanderer.gd` | `blueprints/props/plushie.tscn` | Makes a pickable walk about on whatever it stands on. |
 | `anchor_token.gd` | `blueprints/anchors/anchor_token.tscn` | Colours and labels the marker of one anchor, hides it until the headset has located the anchor, and highlights it while pointed at. |
 | `anchor_placer.gd` | `AnchorPlacer` | Asks for a new anchor or for the removal of one. |
 | `anchor_persistence.gd` | `AnchorPersistence` | The record of saved anchors. |
@@ -637,8 +662,8 @@ The project uses the layer numbers of XR Tools, so its ready-made nodes work wit
 | Layer | Name | Used here for |
 |---|---|---|
 | 1 | Static World | The solid pieces of the room, and `FallbackFloor` |
-| 3 | Pickable Objects | The ball and the cube while they are free |
-| 17 | Held Objects | The ball or the cube while it is held |
+| 3 | Pickable Objects | The ball, the cube and the plushie while they are free |
+| 17 | Held Objects | Whichever of them is held |
 | 21 | Pointable Objects | Every piece of the room, solid or not, and every anchor token, so the pointer can hit them |
 | 23 | UI Objects | 2D panels that take pointer input. The two help pages only show text and have their collision switched off. |
 
@@ -768,6 +793,8 @@ What these checks cannot tell you is how the app behaves on a headset. Passthrou
 
 ## 15. Extending the template
 
+**Make something else wander.** Make a new inherited scene of `blueprints/props/plushie.tscn` and replace the `Model` child with your own model, or copy the scene and keep the three rays. Set the animation names in the Inspector, and adjust **Walk Speed** until the feet stop sliding. To let it walk on other things, or be stopped by other things, change the **Collision Mask** of the rays.
+
 **Add an object you can pick up.**
 
 1. Choose **Scene > New Inherited Scene** and pick `addons/godot-xr-tools/objects/pickable.tscn`.
@@ -804,6 +831,6 @@ What these checks cannot tell you is how the app behaves on a headset. Passthrou
 
 ## 17. Credits and licenses
 
-This template brings together parts and ideas from three starter projects: the Meta Scene Sample of Godot OpenXR Vendors, the EHU AR demo by Bastiaan Olij, and Quest Room Lab. It is published under the MIT License, see [LICENSE](LICENSE). The bundled addons and reused parts keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+This template brings together parts and ideas from three starter projects: the Meta Scene Sample of Godot OpenXR Vendors, the EHU AR demo by Bastiaan Olij, and Quest Room Lab. The plushie character comes from Bastiaan Olij's demo. It is published under the MIT License, see [LICENSE](LICENSE). The bundled addons and reused parts keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Notes for people working on the template itself, with its status, decisions and task list, are in [docs/DEVELOPMENT_NOTES.md](docs/DEVELOPMENT_NOTES.md).

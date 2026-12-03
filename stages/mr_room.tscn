@@ -28,6 +28,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/help_panel.tscn" id="26_help_panel"]
 [ext_resource type="PackedScene" path="res://scenes/ui/help_hands.tscn" id="27_help_hands"]
 [ext_resource type="PackedScene" path="res://scenes/ui/help_controllers.tscn" id="28_help_controllers"]
+[ext_resource type="PackedScene" path="res://blueprints/props/plushie.tscn" id="29_plushie"]
 
 [sub_resource type="Environment" id="Environment_passthrough"]
 background_mode = 1
@@ -161,6 +162,9 @@ position = Vector3(0.12, 1.1, -0.45)
 
 [node name="Cube" parent="StartArea" instance=ExtResource("25_cube")]
 position = Vector3(-0.12, 1.1, -0.45)
+
+[node name="Plushie" parent="StartArea" instance=ExtResource("29_plushie")]
+position = Vector3(0.45, 0.02, -0.9)
 
 [node name="HelpHands" parent="StartArea" instance=ExtResource("26_help_panel")]
 position = Vector3(-1.607, 1.5, -1.915)

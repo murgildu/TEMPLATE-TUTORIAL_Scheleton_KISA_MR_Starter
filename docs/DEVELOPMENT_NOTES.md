@@ -15,7 +15,9 @@ Last updated 2026-12-03.
 | 5 | Toggles for passthrough, room overlays and anchors, and depth occlusion | Done. Passed on a Quest 3 on 2026-12-03. |
 | 6 | Finish: help panels, second prop | Done. Passed on a Quest 3 on 2026-12-03, with the panel layout that followed the test. |
 
-All six steps are merged into `main`. The first version is complete. What comes next is in "Deferred".
+All six steps are merged into `main`. The first version is complete. What comes next is in "Deferred" and "Ideas".
+
+The wandering plushie, the first addition after the first version, is on the branch `feature-plushie` and waits for its headset check.
 
 ### Headset result for steps 1 and 2
 
@@ -205,6 +207,29 @@ Cause: the start area put its children at fixed distances, 1.2 and 1.4 metres fo
 
 **Result.** Seen on the Quest 3 on 2026-12-03. The tester's verdict on the layout: "now it's perfect". It is merged into `main`.
 
+### After the first version: the wandering plushie
+
+Asked for on 2026-12-04, as a simple way to show what the room scan makes possible: a creature that walks about on whatever it collides with and can be picked up and moved.
+
+- **The model** is the Godot plushie that came with the EHU AR demo and was never used there. The project owner confirmed that the demo was commissioned as open material and that crediting Bastiaan Olij covers it. Model, textures and animations are in `assets/models/plushie/`. The textures were scaled from 2048 to 1024, and the material lost its rim, subsurface and backlight settings, which the Mobile renderer does not use.
+- **No navigation mesh.** The simple version was asked for. `blueprints/props/plushie.tscn` is an XR Tools pickable with three `RayCast3D` children on physics layer 1, and `scripts/wanderer.gd` walks, rests and turns away from walls and edges.
+- **Walking speed** is 0.14 m/s. It was measured from the walk clip: the foot travels 0.38 model units during 0.44 seconds of ground contact, and the model is scaled by 0.16.
+- **Import settings are kept minimal.** Setting loop modes in the import file makes Godot write about 2,000 lines per animation, so the three clips in use are set to loop in the script instead. `nodes/use_name_suffixes` is off, because with it on the clip `Sit_Loop` is renamed to `Sit` and collides with the existing one.
+- **Axis locks also hold a held body.** With rotation locked on two axes, the plushie stayed upright in the hand whatever the hand did. The locks are lifted on pick-up and set again on drop.
+- **It starts under `StartArea`**, on the floor, and unfreezes itself once it has ground under it. Regaining focus brings it back in front of the user.
+- The smoke test lets it wander for half a minute, marches it into a wall and around a table top, and picks it up at an angle and drops it. It was run three times, since the walk is random.
+
+Headset check:
+
+1. A plushie stands on the floor ahead and to the right, then starts walking and stopping.
+2. It turns away from walls and furniture and does not walk through them.
+3. Pick it up, by hand or with a controller, and put it on a table. It walks about on the table and does not fall off.
+4. Held at an angle and let go, it lands on its feet.
+5. Its feet do not slide much while it walks, and it is a sensible size.
+6. Frame rate is still smooth.
+
+Things only the headset can tell: how it looks, whether the scale and speed feel right, and how it behaves at the edges of the real scan, where the floor of the scan ends and only the fallback floor is left.
+
 ## Working rules
 
 - One branch per build step or pair of steps. It is merged into `main` after its headset check passes.
@@ -331,6 +356,7 @@ XR Tools has nothing for room capture, spatial anchors, live depth or passthroug
 | `anchor_persistence.gd` | Done | Saves anchor UUIDs and their colour to a JSON file in `user://`, and asks for them again at start-up. |
 | `environment_depth.gd` | Done | Starts and stops the headset's depth measurement with the visibility of the depth node. Replaces the planned `depth_switch.gd`. |
 | `controller_model.gd` | Done | Gives the controller model's materials a render priority below the depth node's. |
+| `wanderer.gd` | Built, waiting for the headset check | Makes a pickable walk about on whatever it stands on. |
 
 ## Planned controls
 
@@ -358,6 +384,7 @@ All planned blueprints exist.
 | `blueprints/room/room_mesh.tscn` | The captured triangle mesh as a wireframe. Visual only. |
 | `blueprints/anchors/anchor_token.tscn` | Room Lab's orb-and-ring token as an `XRToolsInteractableArea`. |
 | `blueprints/props/cube.tscn` | A second pickable, inherited from the XR Tools pickable like the ball. |
+| `blueprints/props/plushie.tscn` | A pickable that wanders: the plushie model, three rays and `wanderer.gd`. |
 | `scenes/ui/help_panel.tscn` | An inherited scene of the XR Tools 2D-in-3D viewport. The stage instances it twice, showing `help_hands.tscn` and `help_controllers.tscn`. |
 
 ## Done when
@@ -382,6 +409,19 @@ None of these are in the first version. Each can be added later without restruct
 | Desktop preview stage | Room Lab; XR Tools also ships desktop-support nodes | Working without a headset |
 | Per-material depth occlusion demo | Meta sample `environment_depth.gdshader` | Soft occlusion edges on chosen objects |
 | Godot's own render-model and spatial-entity nodes in place of the Meta-specific ones | Godot 4.7 docs | Headsets other than Quest. The docs do not say whether Quest supports them. |
+
+## Ideas
+
+Small additions that would show off what Godot and the room scan make possible, discussed on 2026-12-04. None is started.
+
+| Idea | What it takes |
+|---|---|
+| Shadows of virtual objects on the real floor and tables | A material with `shadow_to_opacity` on the room surface blueprint. Untested on the Mobile renderer; shadows cost frame time. |
+| Sound and touch: a bounce sound where the ball lands, a buzz on pick-up | XR Tools' `audio/pickable_audio.tscn` and its rumble nodes as children of the props, plus sound files. |
+| Content that follows the room's labels: a plant on every table, a glow at every lamp, a sky window on wall art | One small scene per label, assigned to a slot of the Scene Manager. |
+| A hoop or target anchored to a wall, with a score | An anchored scene with an `Area3D`, and a 2D page for the score. |
+| A creature that finds its way with a navigation mesh | Baking a navigation mesh at run time from the room's colliders, for the plushie. Whether the room's shapes work as bake input, and how long baking takes on the headset, are unknown. |
+| A button or lever on the real desk | One of XR Tools' interactables on an anchor. Controllers only for now. |
 
 ## To watch on the headset
 
