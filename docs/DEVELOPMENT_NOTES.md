@@ -13,11 +13,9 @@ Last updated 2026-12-03.
 | 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Done. Passed on a Quest 3 on 2026-12-03. |
 | 4 | Anchors: persistent spatial anchors placed with a pointer | Done. Passed on a Quest 3 on 2026-12-03. |
 | 5 | Toggles for passthrough, room overlays and anchors, and depth occlusion | Done. Passed on a Quest 3 on 2026-12-03. |
-| 6 | Finish: help panel, second prop | Done. Passed on a Quest 3 on 2026-12-03, except for the panels: the help panel's tabs could not be reached. The new layout waits for its headset check. |
+| 6 | Finish: help panels, second prop | Done. Passed on a Quest 3 on 2026-12-03, with the panel layout that followed the test. |
 
 All six steps are merged into `main`. The first version is complete. What comes next is in "Deferred".
-
-A new layout of the panels, asked for after the last test, is on the branch `fix-panels-behind-walls` and waits for its headset check.
 
 ### Headset result for steps 1 and 2
 
@@ -205,11 +203,7 @@ Cause: the start area put its children at fixed distances, 1.2 and 1.4 metres fo
 - Nothing in the app is operated with the pointer except anchors. The README explains what a panel with buttons needs: its collision on, and a place where no room surface is in the way.
 - `AnchorPlacer` still acts on layer 21 only, so a clickable panel on layer 23 would not get anchors placed on it.
 
-Headset check:
-
-1. Three panels stand in a row ahead, readable from where you are, with clear gaps and none on top of another.
-2. The left one is about hands, the right one about controllers, and the log is in the middle with its two pinned lines.
-3. The laser passes through the help pages.
+**Result.** Seen on the Quest 3 on 2026-12-03. The tester's verdict on the layout: "now it's perfect". It is merged into `main`.
 
 ## Working rules
 
