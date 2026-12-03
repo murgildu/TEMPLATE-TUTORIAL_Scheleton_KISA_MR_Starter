@@ -11,11 +11,11 @@ Last updated 2026-12-03.
 | 1 | Skeleton: passthrough, Mobile renderer, logging, Quest export | Done. Passed on a Quest 3 on 2026-12-03. |
 | 2 | Input rig: controllers and tracked hands, both able to pick up a ball | Done. Passed on a Quest 3 on 2026-12-03. |
 | 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Done. Passed on a Quest 3 on 2026-12-03. |
-| 4 | Anchors: persistent spatial anchors placed with a pointer | Built and checked on desktop. Waiting for the headset check. |
+| 4 | Anchors: persistent spatial anchors placed with a pointer | Placing and removing passed on a Quest 3 on 2026-12-03. Coming back after a restart and after a rescan is not tested yet. |
 | 5 | Toggles for passthrough, edit mode, wireframe and depth occlusion | Not started |
 | 6 | Finish: help panel, second prop | Not started |
 
-Steps 1 to 3 are merged into `main`. Step 4 is on the branch `step-4-anchors`, together with the log panel changes that followed the step 3 test.
+Steps 1 to 3 are merged into `main`. Step 4 is on the branch `step-4-anchors`, together with the log panel changes that followed the step 3 test. It is merged once a headset log shows saved anchors being loaded.
 
 ### Headset result for steps 1 and 2
 
@@ -87,18 +87,26 @@ Changes made in response. They were built after the headset test, so they have o
 
 To look at during the next headset test: the pinned line is readable at the bottom of the panel and does not touch the entries above it.
 
-### Headset check for step 4
+### Headset result for step 4
 
-1. A laser comes out of the right controller and ends in a dot on walls, floor and furniture. It disappears when you put the controllers down and use your hands.
-2. Right trigger on a wall, on a table and on the floor each leaves a token standing on that surface, with the orb pointing away from it. The panel's pinned `anchors` line counts up.
-3. Right A leaves a token in mid-air where the controller is.
-4. Pointing at a token shows a white ring around it. Right trigger then removes it.
-5. Close the app completely and start it again. The tokens are back in the same physical spots, with the same colours and labels, and the removed one stays gone. The pinned line reads `Saved anchors loaded` with equal `in_room` and `saved`.
-6. Press the left Menu button and finish or cancel a scan. The tokens come back afterwards.
-7. The ball still passes through tokens, and the ball and the grip still work as before.
-8. From step 3's follow-up: the pinned lines at the bottom of the panel are readable and do not touch the entries above them.
+Tested by hand on a Quest 3 on 2026-12-03. The tester reported everything as working.
 
-Then run `tools/pull_logs.sh`. It now also copies `anchors.json`.
+What the log file of that session showed:
+
+| Question | Answer |
+|---|---|
+| Anchors asked for | 16: 14 with the pointer and 2 with the A button |
+| Stored by the headset | All 16, each between 15 and 40 ms after the request |
+| Located | All 16, within 5 ms of being stored |
+| Removed | All 16. The record pulled from the headset was empty, as it should be. |
+| Errors and warnings | Only the known Jolt warning |
+
+What that session did not exercise:
+
+- **A restart with anchors in the record.** The app ran once with this build and every anchor was removed before it closed, so `load_saved()` never had anything to load. Persistence across a restart, the point of the step, is still unverified.
+- **A room scan with anchors in the room.**
+
+Both are part of the step 5 check below.
 
 ## Working rules
 
