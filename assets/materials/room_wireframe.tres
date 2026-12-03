@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://ow0fjna7d2cm"]
+
+[ext_resource type="Shader" path="res://assets/shaders/wireframe.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/albedo = Color(1, 1, 1, 0)
+shader_parameter/wire_color = Color(0.486, 0.788, 0.831, 0.55)
+shader_parameter/wire_width = 1.0
+shader_parameter/wire_smoothness = 0.033

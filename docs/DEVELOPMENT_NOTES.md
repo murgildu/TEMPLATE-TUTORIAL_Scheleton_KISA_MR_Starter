@@ -10,12 +10,12 @@ Last updated 2026-12-03.
 |---|---|---|
 | 1 | Skeleton: passthrough, Mobile renderer, logging, Quest export | Done. Passed on a Quest 3 on 2026-12-03. |
 | 2 | Input rig: controllers and tracked hands, both able to pick up a ball | Done. Passed on a Quest 3 on 2026-12-03. |
-| 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Not started |
+| 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Built and checked on desktop. Waiting for the headset check. |
 | 4 | Anchors: persistent spatial anchors placed with a pointer | Not started |
 | 5 | Toggles for passthrough, edit mode, wireframe and depth occlusion | Not started |
 | 6 | Finish: help panel, second prop | Not started |
 
-Steps 1 and 2 are merged into `main`.
+Steps 1 and 2 are merged into `main`. Step 3 is on the branch `step-3-room`.
 
 ### Headset result for steps 1 and 2
 
@@ -33,10 +33,37 @@ Tested by hand on a Quest 3 on 2026-12-03.
 | Left-hand menu gesture produces `menu_button` | No. Hands cannot trigger anything bound to Menu. |
 | Errors in the log | None |
 
-Open from this test:
+What the headset log files showed (pulled with `tools/pull_logs.sh`, which works):
 
-- The log panel fills up with button and gesture entries, so the start-up lines could not be read back. Fixed in step 3 by keeping that stream off the panel.
-- The exact action and interaction-profile names for tracked hands still have to be read from the log file. `grip_click` was seen on the panel, but it is not yet known whether with hands or with controllers.
+| Question | Answer |
+|---|---|
+| Renderer | `Vulkan 1.3.295 - Forward Mobile`, Adreno 740 |
+| Runtime | Oculus 207.297.0, OpenXR 1.1.54 |
+| Refresh and physics rate | 90 Hz each. Available rates: 72, 80, 90, 120. |
+| Blend mode | `alpha_blend`; supported: `opaque`, `alpha_blend`. Transparent background on. |
+| Profile with controllers | `/interaction_profiles/oculus/touch_controller` |
+| Profile with tracked hands | `/interaction_profiles/ext/hand_interaction_ext`, passing through `/interaction_profiles/none` during the switch |
+| What makes a hand grab | The `grip` value from the grasp gesture, read by the stock XR Tools pickup. Both hands picked the ball up and passed it between them. |
+| `select_button` and `menu_button` with hands | Never fired, in any session. The pinch adapter is idle on this headset. |
+| `grip_click`, `primary_click`, `secondary_click` with hands | Fire constantly. They are bound to the "ready" flags of the three hand gestures. |
+| Hand tracker source | `inferred from controller` while holding controllers, `optical` with bare hands |
+| Errors and warnings | Only the known Jolt warning |
+
+Consequences:
+
+- The assumption that Quest reports hands through the simple-controller profile was wrong for current Quest software. The README now explains the hand interaction profile and describes the adapter as a fallback.
+- The adapter could be removed. It is kept because headsets on older software may still need it, and because it costs 16 lines.
+- The log panel filled up with button and tracking entries. Those are now logged at debug level and the panel shows info and above.
+
+### Headset check for step 3
+
+1. Grids and labels appear on the floor, walls and furniture, and line up with them.
+2. The panel shows a `Room loaded: N pieces {…}` entry with sensible labels.
+3. Put the controllers down, pick the ball up by hand and drop it on a real table. It should rest on the table. This is the first milestone.
+4. Left trigger shows the room mesh as a wireframe, and again hides it.
+5. Left Menu opens Space Setup. After a completed scan the room is rebuilt; after a cancelled one nothing changes.
+6. The log panel stays readable now that the button stream is off it.
+7. Frame rate still feels smooth with the overlays on.
 
 ## Working rules
 
@@ -54,10 +81,10 @@ It merges three starter projects.
 | Project | Carried forward | Left behind |
 |---|---|---|
 | Meta Scene Sample (Godot OpenXR Vendors) | The anchor-editing workflow: surface placement, floating placement, selection and removal, passthrough switching, depth toggle. The controller models (`OpenXRFbRenderModel`), the button labels attached to the controllers, and the controller layout. | `main.gd` as a single script; its hand-written ray pointer; the cone anchor; its own StartXR in `addons/common`. |
-| EHU AR demo, the workshop project by Bastiaan Olij | `openxr_action_map.tres`, the hand and controller project settings, the hand meshes (`OpenXRFbHandTrackingMesh` + `XRHandModifier3D`), two XR Tools pickup nodes, the pickable ball, the captured-room wireframe, the hole-punch occlusion shader, and the rule that the ball stays frozen until the room has colliders. | `start_xr.gd` (XR Tools has its own); the plushie assets, which no scene used. |
+| EHU AR demo, the workshop project by Bastiaan Olij | `openxr_action_map.tres`, the hand and controller project settings, the hand meshes (`OpenXRFbHandTrackingMesh` + `XRHandModifier3D`), two XR Tools pickup nodes, the pickable ball and the captured-room wireframe shader. | `start_xr.gd` (XR Tools has its own); the plushie assets, which no scene used; the hole-punch occluder (deferred); the freeze-until-room-ready logic, replaced by props that hover until grabbed. |
 | Quest Room Lab | The orb-and-ring anchor token (already an editable scene), the grid shader, the colour palette per surface type, the cube, and the Mobile renderer settings. Also three small rules: door, window and invisible-wall entities get no collider; an anchor that is not localized is hidden and cannot be hit by the pointer; hiding overlays never removes colliders. | Its code. About 2,000 lines built the room visuals, HUD, pointer and toys at runtime. See "Deferred" for the parts worth revisiting. |
 
-The gesture workaround: in the action map, the simple-controller profile binds only `select_button` and `menu_button`. XR Tools pickup reads the analog `grip` action, which tracked hands do not produce. `select_button_pickup.gd` forwards `select_button` press and release into XR Tools' grab and release. It was added to the workshop project for the pickable ball and is carried over unchanged, together with the action map, the hand settings and the export settings.
+The pinch adapter: `select_button_pickup.gd` was added to the workshop project so the ball could be picked up by hand. It forwards `select_button` press and release into XR Tools' grab and release, for runtimes that report hands through the simple-controller profile, where the action map binds only `select_button` and `menu_button` and there is no `grip` value. On current Quest software hands use the hand interaction profile instead and the adapter is idle; see the headset result above.
 
 ## Decisions
 
@@ -84,7 +111,15 @@ Notes on these:
 - `passthrough_switch.gd` was built in step 1 instead of step 5, so that passthrough is also applied when the session gains focus. That is the timing the two working source projects use; XR Tools alone applies it only at start-up.
 - `start_area.gd` replaces the freeze-until-room-ready logic of the workshop project. Props hover in front of the user until grabbed. Step 3 changes its trigger from session focus to room ready.
 - The fallback floor is an invisible plane at ground level, so objects land somewhere before the room is scanned. Step 3 decides whether it stays once real room surfaces exist.
-- `controller_visuals.gd` hides the controller model when the tracker's interaction profile looks like a hand profile. The rule is a guess until the headset log shows the real profile names.
+- `controller_visuals.gd` hides the controller model when the tracker's interaction profile looks like a hand profile. The headset log confirmed the rule: the hand profile is `ext/hand_interaction_ext`, which contains the marker `hand_interaction`.
+- The Scene Manager is a child of the rig instance, added in the stage, not inside `xr_rig.tscn`. The rig stays a plain player rig and the stage owns the room configuration.
+- Per-surface looks are separate material files assigned in inherited scenes. No colour is chosen in code.
+- Whether a surface is solid is a node property: non-solid variants drop physics layer 1 and keep layer 21.
+- `xr_button.gd` listens to the hand's tracker on the XR server instead of to a controller node, so the `Controls` branch can live in the stage without reaching into the rig.
+- `group_visibility.gd` switches a whole group because room pieces are created at run time and there is no single node to hide. Step 5 reuses it for the surface overlays and the anchor tokens.
+- The start area keeps being placed at session focus. Since props hover until grabbed, they do not need the room to exist first, and regaining focus after a scan places them again.
+- The fallback floor stays. It matched the real floor in the headset test and catches objects where the scan has gaps.
+- The hole-punch occluder of the workshop project is not in step 3. It has only ever run on the Compatibility renderer, and a wrong result would cover the room in opaque surfaces. It is listed under "Deferred" as the way to get occlusion on a Quest 2, which has no depth sensor.
 
 ## What XR Tools owns
 
@@ -111,9 +146,10 @@ XR Tools has nothing for room capture, spatial anchors, live depth or passthroug
 | `controller_visuals.gd` | Done | Hides the controller model and hints while a tracked hand drives the tracker. |
 | `start_area.gd` | Done | Brings its children in front of the user and holds physics bodies still until they are grabbed. |
 | `passthrough_switch.gd` | Done | Passthrough on or off, with the environment background kept in step. |
-| `xr_button.gd` | Step 3 | Turns one controller button into a signal, so "X toggles edit mode" is a connection made in the editor. |
-| `scene_capture.gd` | Step 3 | Requests a capture when room data is missing, rebuilds the room after a capture, exposes `rescan()`. |
-| `room_surface.gd`, `room_mesh.gd` | Step 3 | The `setup_scene()` method the Vendors plugin calls on each room blueprint. |
+| `xr_button.gd` | Done | Turns one button of one hand into a signal, so the mapping is a connection made in the editor. |
+| `group_visibility.gd` | Done | Shows or hides every node of one group, including nodes that join later. |
+| `scene_capture.gd` | Done | Requests a capture when room data is missing, rebuilds the room after a capture, handles the spatial-data permission, exposes `rescan()`. |
+| `room_surface.gd`, `room_mesh.gd` | Done | The `setup_scene()` method the Vendors plugin calls on each room blueprint. |
 | `anchor_token.gd` | Step 4 | `setup_scene()` for the anchor token, plus its hover highlight. |
 | `anchor_placer.gd` | Step 4 | A pointer press on a surface creates an anchor oriented to the hit normal; a press on a token removes it; one method places a floating anchor at the hand. |
 | `anchor_persistence.gd` | Step 4 | Saves anchor UUIDs and their colour to a JSON file in `user://`. |
@@ -124,9 +160,9 @@ XR Tools has nothing for room capture, spatial anchors, live depth or passthroug
 | Input | Action | Step |
 |---|---|---|
 | Either grip | Pick up, release to drop or throw | Done |
-| Either hand, pinch | Pick up, release to drop | Done |
-| Left Menu | Capture or rescan the room | 3 |
-| Left trigger | Captured-mesh wireframe on or off | 3 |
+| Either hand, grasp | Pick up, open the hand to drop | Done |
+| Left Menu | Capture or rescan the room | Done |
+| Left trigger | Captured-mesh wireframe on or off | Done |
 | Right trigger | Place a token on the pointed surface, or remove the pointed token | 4 |
 | Right A | Place a floating token at the hand | 4 |
 | Left X | Anchor edit mode on or off: surface overlays, tokens and the pointer | 5 |
@@ -135,7 +171,9 @@ XR Tools has nothing for room capture, spatial anchors, live depth or passthroug
 
 The overlays, the wireframe and live depth have separate controls. Hiding a table's overlay must leave the ball resting on the table.
 
-## Planned blueprints
+## Blueprints
+
+`room_surface.tscn` with its seven variants and `room_mesh.tscn` exist. The anchor token and the cube are still to come.
 
 | Scene | Content |
 |---|---|
@@ -145,10 +183,6 @@ The overlays, the wireframe and live depth have separate controls. Hiding a tabl
 | `blueprints/props/cube.tscn` | A second pickable. |
 
 ## Remaining steps
-
-**3. Room.** Add the Scene Manager, the `room_surface` blueprint and its variants, the wireframe blueprint and `scene_capture.gd`, and have the start area place its props once the room is ready instead of at session focus. The surfaces use Room Lab's grid shader and palette over the workshop project's hole-punch occluder. Room physics comes from the semantic surfaces only; the captured mesh is visual, so showing the wireframe cannot add a second overlapping collider.
-
-Headset check, which is the first milestone: put the controllers down, pick up the ball by hand, drop it on a real table. Repeat after a completed rescan and after a cancelled one.
 
 **4. Anchors.** Add the Spatial Anchor Manager with the token blueprint, the pointer on the right controller, `anchor_placer.gd` and `anchor_persistence.gd`. Persistence keeps its own record of saved anchors and changes it only when an anchor is created or deliberately removed. The Meta sample instead rewrites its file from the anchors currently loaded, so a saved anchor that did not load in one session is dropped at the next save.
 
@@ -174,7 +208,8 @@ None of these are in the first version. Each can be added later without restruct
 |---|---|---|
 | XR Tools staging: fade, loading screen, scene switching | A working staging project, to be supplied | Multi-scene apps |
 | Hands beyond grabbing: pinch-pointing to edit anchors, a pointer-operated tools panel so hands reach every command, and the rule that a nearby ball takes a pinch before anchor editing does | Earlier plan | Controller-free use |
-| Removing the adapter by binding `grip` and `trigger` in the action map for the Microsoft hand-interaction profile, which Godot 4.7 includes | XR Tools review | No custom pickup script; a pinch could also drive the pointer |
+| Letting a pinch act as well: binding `grip` or `trigger` to the pinch value of the hand interaction profile in the action map | Headset log of steps 1 and 2 | A pinch could grab, or drive the pointer so hands can edit anchors, with no script |
+| Scene-surface occlusion with the hole-punch shader of the workshop project | EHU AR demo `hole_punch.gdshader` | Occlusion on a Quest 2, which has no depth sensor. Untested on the Mobile renderer. |
 | Hardened anchor store: pending and timed-out requests, backup catalog, deletion confirmed by the headset before the record is removed, plus its tests | Room Lab `anchor_store.gd` | Reliability across rooms and failed requests |
 | True-polygon room outlines and size badges | Room Lab `room_surface.gd` | Floors drawn to their real outline instead of a bounding rectangle |
 | Diagnostics HUD, anchor-restore retry, cube spawning | Room Lab | Debugging on the headset |
@@ -184,9 +219,10 @@ None of these are in the first version. Each can be added later without restruct
 
 ## To watch on the headset
 
-- The Meta sample's and the workshop project's shaders and materials have only run on the Compatibility renderer. The hole-punch occluder and the wireframe are the ones to look at first under Mobile.
+- The wireframe shader has only run on the Compatibility renderer before. Look at it first when the room mesh is shown.
+- A room piece whose anchor is not localized would sit at the origin with its collider active. Step 3 does not guard against that; watch for stray surfaces near the centre of the play space.
 - Room Lab's own notes say live depth under the Mobile renderer was never checked on a headset.
-- Tracked hands also emit `menu_button`. Once the Menu button triggers a rescan in step 3, that gesture will trigger it too. It is useful if intended and a nuisance if it fires by accident.
+- Tracked hands emit no button actions at all on current Quest software, so nothing under `Controls` can fire by accident from a hand.
 - The pointer's laser sits on the right-hand tracker, so it may show on a tracked hand even though hands cannot click it. If so, it gets hidden while hands are tracked.
 - Whether the Vendors plugin reports an anchor as untracked only on deliberate removal or also when a session ends decides how `anchor_persistence.gd` treats that signal. This is checked in step 4 before relying on it.
 
@@ -195,4 +231,3 @@ None of these are in the first version. Each can be added later without restruct
 - Importing, exporting and the two tool scripts print a Jolt warning about a custom solver bias. It comes from XR Tools' `pickable.tscn`.
 - The export log shows a script-type error, a deprecated `graph_offset` warning and "Viewport Texture must be set" errors. They come from XR Tools' own scenes: `examples/fall_damage.tscn`, `misc/hold_button.tscn`, `objects/viewport_2d_in_3d.tscn` and `objects/virtual_keyboard.tscn`.
 - The manifest declares an optional eye-tracking permission. The Meta export plugin adds it even with the eye-tracking option off.
-- `tools/pull_logs.sh` has not been run against a headset yet.

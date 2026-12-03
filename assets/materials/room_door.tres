@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://c25l4mo28wxgx"]
+
+[ext_resource type="Shader" path="res://assets/shaders/room_grid.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/surface_color = Color(1.0, 0.604, 0.518, 1)
+shader_parameter/grid_spacing = 0.25
+shader_parameter/fill_opacity = 0.06
+shader_parameter/grid_opacity = 0.4

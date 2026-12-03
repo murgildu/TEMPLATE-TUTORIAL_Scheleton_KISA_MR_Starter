@@ -1,0 +1,7 @@
+[gd_scene format=3 uid="uid://kga7unb4hbni"]
+
+[ext_resource type="PackedScene" path="res://blueprints/room/room_surface.tscn" id="1_base"]
+[ext_resource type="Material" path="res://assets/materials/room_floor.tres" id="2_material"]
+
+[node name="SurfaceFloor" instance=ExtResource("1_base")]
+material = ExtResource("2_material")

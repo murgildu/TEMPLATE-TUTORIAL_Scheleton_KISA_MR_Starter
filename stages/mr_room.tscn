@@ -7,6 +7,18 @@
 [ext_resource type="PackedScene" path="res://blueprints/props/ball.tscn" id="5_ball"]
 [ext_resource type="PackedScene" path="res://scenes/ui/log_panel.tscn" id="6_log_panel"]
 [ext_resource type="Script" path="res://scripts/passthrough_switch.gd" id="7_passthrough_switch"]
+[ext_resource type="PackedScene" path="res://blueprints/room/room_surface.tscn" id="8_room_surface"]
+[ext_resource type="PackedScene" path="res://blueprints/room/surface_ceiling.tscn" id="9_surface_ceiling"]
+[ext_resource type="PackedScene" path="res://blueprints/room/surface_door.tscn" id="10_surface_door"]
+[ext_resource type="PackedScene" path="res://blueprints/room/surface_floor.tscn" id="11_surface_floor"]
+[ext_resource type="PackedScene" path="res://blueprints/room/surface_wall_invisible.tscn" id="12_surface_wall_invisible"]
+[ext_resource type="PackedScene" path="res://blueprints/room/surface_wall.tscn" id="13_surface_wall"]
+[ext_resource type="PackedScene" path="res://blueprints/room/surface_window.tscn" id="14_surface_window"]
+[ext_resource type="PackedScene" path="res://blueprints/room/surface_furniture.tscn" id="15_surface_furniture"]
+[ext_resource type="PackedScene" path="res://blueprints/room/room_mesh.tscn" id="16_room_mesh"]
+[ext_resource type="Script" path="res://scripts/scene_capture.gd" id="17_scene_capture"]
+[ext_resource type="Script" path="res://scripts/group_visibility.gd" id="18_group_visibility"]
+[ext_resource type="Script" path="res://scripts/xr_button.gd" id="19_xr_button"]
 
 [sub_resource type="Environment" id="Environment_passthrough"]
 background_mode = 1
@@ -41,6 +53,38 @@ light_energy = 1.3
 
 [node name="XRRig" parent="." instance=ExtResource("3_xr_rig")]
 
+[node name="SceneManager" type="OpenXRFbSceneManager" parent="XRRig"]
+default_scene = ExtResource("8_room_surface")
+scenes/ceiling = ExtResource("9_surface_ceiling")
+scenes/door_frame = ExtResource("10_surface_door")
+scenes/floor = ExtResource("11_surface_floor")
+scenes/invisible_wall_face = ExtResource("12_surface_wall_invisible")
+scenes/wall_face = ExtResource("13_surface_wall")
+scenes/window_frame = ExtResource("14_surface_window")
+scenes/couch = ExtResource("15_surface_furniture")
+scenes/table = ExtResource("15_surface_furniture")
+scenes/bed = ExtResource("15_surface_furniture")
+scenes/storage = ExtResource("15_surface_furniture")
+scenes/global_mesh = ExtResource("16_room_mesh")
+
+[node name="SceneCapture" type="Node" parent="." node_paths=PackedStringArray("scene_manager")]
+script = ExtResource("17_scene_capture")
+scene_manager = NodePath("../XRRig/SceneManager")
+
+[node name="RoomMeshVisibility" type="Node" parent="."]
+script = ExtResource("18_group_visibility")
+group = &"room_mesh"
+shown = false
+
+[node name="Controls" type="Node" parent="."]
+
+[node name="ScanRoom" type="Node" parent="Controls"]
+script = ExtResource("19_xr_button")
+
+[node name="ToggleRoomMesh" type="Node" parent="Controls"]
+script = ExtResource("19_xr_button")
+action = "trigger_click"
+
 [node name="FallbackFloor" type="StaticBody3D" parent="."]
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="FallbackFloor"]
@@ -55,5 +99,7 @@ position = Vector3(0.12, 1.1, -0.45)
 [node name="LogPanel" parent="StartArea" instance=ExtResource("6_log_panel")]
 position = Vector3(-0.2, 1.15, -1.4)
 
+[connection signal="pressed" from="Controls/ScanRoom" to="SceneCapture" method="rescan"]
+[connection signal="pressed" from="Controls/ToggleRoomMesh" to="RoomMeshVisibility" method="toggle"]
 [connection signal="xr_failed_to_initialize" from="StartXR" to="StartArea" method="place"]
 [connection signal="xr_started" from="StartXR" to="StartArea" method="place"]

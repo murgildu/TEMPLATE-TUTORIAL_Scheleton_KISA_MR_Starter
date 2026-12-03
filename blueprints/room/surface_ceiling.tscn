@@ -1,0 +1,7 @@
+[gd_scene format=3 uid="uid://chv3e6d462m4y"]
+
+[ext_resource type="PackedScene" path="res://blueprints/room/room_surface.tscn" id="1_base"]
+[ext_resource type="Material" path="res://assets/materials/room_ceiling.tres" id="2_material"]
+
+[node name="SurfaceCeiling" instance=ExtResource("1_base")]
+material = ExtResource("2_material")

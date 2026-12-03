@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://digydc8j68rgf"]
+
+[ext_resource type="Script" path="res://scripts/room_mesh.gd" id="1_room_mesh"]
+[ext_resource type="Material" path="res://assets/materials/room_wireframe.tres" id="2_material"]
+
+[node name="RoomMesh" type="Node3D" groups=["room_mesh"]]
+script = ExtResource("1_room_mesh")
+material = ExtResource("2_material")

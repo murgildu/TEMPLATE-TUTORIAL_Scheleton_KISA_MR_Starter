@@ -1,0 +1,23 @@
+[gd_scene format=3 uid="uid://ctwixdvctvq45"]
+
+[ext_resource type="Script" path="res://scripts/room_surface.gd" id="1_room_surface"]
+[ext_resource type="Material" path="res://assets/materials/room_other.tres" id="2_material"]
+
+[node name="RoomSurface" type="StaticBody3D"]
+collision_layer = 1048577
+collision_mask = 0
+script = ExtResource("1_room_surface")
+material = ExtResource("2_material")
+
+[node name="Overlay" type="Node3D" parent="." groups=["room_overlays"]]
+
+[node name="Label" type="Label3D" parent="Overlay"]
+position = Vector3(0, 0, 0.02)
+pixel_size = 0.001
+billboard = 1
+render_priority = 2
+outline_render_priority = 1
+outline_modulate = Color(0.027, 0.067, 0.11, 1)
+text = "Surface"
+font_size = 36
+outline_size = 8

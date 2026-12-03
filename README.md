@@ -13,13 +13,14 @@ The project is built from nodes and short single-purpose scripts on top of two a
 5. [How the scene is built](#5-how-the-scene-is-built)
 6. [What happens when the app runs](#6-what-happens-when-the-app-runs)
 7. [Hands and controllers](#7-hands-and-controllers)
-8. [The Meta API in this project](#8-the-meta-api-in-this-project)
-9. [Physics layers](#9-physics-layers)
-10. [Logging and debugging](#10-logging-and-debugging)
-11. [Testing without a headset](#11-testing-without-a-headset)
-12. [Extending the template](#12-extending-the-template)
-13. [Further reading](#13-further-reading)
-14. [Credits and licenses](#14-credits-and-licenses)
+8. [The room](#8-the-room)
+9. [The Meta API in this project](#9-the-meta-api-in-this-project)
+10. [Physics layers](#10-physics-layers)
+11. [Logging and debugging](#11-logging-and-debugging)
+12. [Testing without a headset](#12-testing-without-a-headset)
+13. [Extending the template](#13-extending-the-template)
+14. [Further reading](#14-further-reading)
+15. [Credits and licenses](#15-credits-and-licenses)
 
 ## 1. Mixed reality in a few ideas
 
@@ -32,7 +33,7 @@ For a virtual object to feel as if it were in your room, several things have to 
 | You see the real room | Passthrough | `StartXR` and `PassthroughSwitch` in `stages/mr_room.tscn` |
 | Virtual things stay put while you move | Head tracking in a coordinate system fixed to the room | `XROrigin3D` and `XRCamera3D` in `scenes/xr/xr_rig.tscn` |
 | You can reach out and handle things | Controller tracking and hand tracking | The controllers, hands and pickup nodes in `scenes/xr/xr_rig.tscn` |
-| Virtual things rest on real furniture | Scene understanding: the headset's scan of your room | Enabled in the project settings; no scene uses it yet |
+| Virtual things rest on real furniture | Scene understanding: the headset's scan of your room | `SceneManager`, `SceneCapture` and the scenes in `blueprints/room/` |
 | Virtual things are still there tomorrow | Spatial anchors | Enabled in the project settings; no scene uses it yet |
 | Real things hide virtual things behind them | Depth sensing | Enabled in the project settings; no scene uses it yet |
 
@@ -49,7 +50,7 @@ Headset                  cameras, displays, tracking
 
 **OpenXR** is the open standard that apps use to talk to headsets. Godot has it built in. The software on the headset that answers those calls is called the **runtime**.
 
-The standard covers what all headsets share: head pose, controllers, rendering. Everything beyond that comes as an **extension**, and many extensions belong to one manufacturer. Meta's are named `XR_FB_…` and `XR_META_…`, for example `XR_FB_passthrough` or `XR_META_environment_depth`. The Godot OpenXR Vendors plugin turns them into nodes and settings, and its node names keep the prefix: `OpenXRFbRenderModel`, `OpenXRFbHandTrackingMesh`, `OpenXRMetaEnvironmentDepth`.
+The standard covers what all headsets share: head pose, controllers, rendering. Everything beyond that comes as an **extension**, and many extensions belong to one manufacturer. Meta's are named `XR_FB_…` and `XR_META_…`, for example `XR_FB_passthrough` or `XR_META_environment_depth`. The Godot OpenXR Vendors plugin turns them into nodes and settings, and its node names keep the prefix: `OpenXRFbSceneManager`, `OpenXRFbRenderModel`, `OpenXRMetaEnvironmentDepth`.
 
 ### Coordinates
 
@@ -59,14 +60,19 @@ One unit in Godot is one metre in your room. The `XROrigin3D` node is the point 
 
 - It starts straight into passthrough.
 - It shows controller models while you hold the controllers, and hand meshes while your hands are tracked. You can switch between the two at any time.
-- A ball hovers in front of you. Pick it up with a controller grip or with a hand pinch, then drop or throw it. It falls and lands on the floor.
-- A panel in the room shows the most recent log entries, including every button and gesture the headset reports.
-- Each time the app regains focus, for example after you close the system menu, the ball and the panel return in front of you.
+- It loads the headset's scan of your room. Every floor, wall and piece of furniture the headset knows gets a tinted grid and a label, and becomes solid for virtual objects.
+- A ball hovers in front of you. Pick it up with a controller or with your hand, then drop or throw it. It lands on your real floor and furniture.
+- A panel in the room shows the most recent log entries.
+- Each time the app regains focus, for example after you close the system menu or finish a room scan, the ball and the panel return in front of you.
 
 | Input | Action |
 |---|---|
 | Either controller, grip | Pick up; release to drop or throw |
-| Either hand, pinch | Pick up; release to drop |
+| Either hand, close it around the object | Pick up; open the hand to drop |
+| Left controller, Menu | Scan the room again |
+| Left controller, trigger | Show or hide the captured room mesh as a wireframe |
+
+A tracked hand has no buttons, so the last two rows need a controller.
 
 ## 3. Run it on a headset
 
@@ -91,9 +97,11 @@ godot --headless --path . --install-android-build-template --export-debug "Quest
 adb install -r builds/mr_starter.apk
 ```
 
-On the headset the app appears under **Unknown Sources** in the library. It is installed as `eus.ehu.murgildu.mrstarter`. If you base your own project on this one, give it its own package name in the export preset and then keep it: the headset ties saved room data and anchors to that name.
+On the headset the app appears under **Unknown Sources** in the library. The first time, the headset asks whether the app may use spatial data. Allow it, or the room cannot be loaded.
 
-Without a headset the project still runs from the editor as a flat desktop preview. See [Testing without a headset](#11-testing-without-a-headset).
+The app is installed as `eus.ehu.murgildu.mrstarter`. If you base your own project on this one, give it its own package name in the export preset and then keep it: the headset ties permissions and saved data to that name.
+
+Without a headset the project still runs from the editor as a flat desktop preview. See [Testing without a headset](#12-testing-without-a-headset).
 
 ## 4. Project layout
 
@@ -102,9 +110,9 @@ Without a headset the project still runs from the editor as a flat desktop previ
 | `stages/` | Playable scenes. `mr_room.tscn` is the main scene and the one to open first. |
 | `scenes/xr/` | `xr_rig.tscn`, the player: head, controllers, hands. |
 | `scenes/ui/` | Panels shown in the room. `log_panel.tscn` so far. |
-| `blueprints/` | Reusable scenes that get instanced into a stage: `props/`, `room/`, `anchors/`. |
+| `blueprints/` | Reusable scenes that get instanced, by hand or at run time: `props/` for things you handle, `room/` for the pieces of the real room, `anchors/`. |
 | `scripts/` | All GDScript. Each script has one job. |
-| `assets/` | Materials, shaders, textures, models. |
+| `assets/` | `materials/` and `shaders/` for the room overlays, plus textures and models. |
 | `art_source/blender/` | Editable Blender sources. |
 | `tools/` | Developer scripts for checking and debugging. They are not exported with the app. |
 | `addons/` | Godot XR Tools and Godot OpenXR Vendors, unmodified. |
@@ -117,17 +125,23 @@ Open `stages/mr_room.tscn`. Everything the app does is visible in its node tree.
 
 ```
 MRRoom                       Node3D
-├── SessionLog               Node                  scripts/xr_session_log.gd
-├── StartXR                  XRToolsStartXR        addons/godot-xr-tools/xr/start_xr.tscn
+├── SessionLog               Node                   scripts/xr_session_log.gd
+├── StartXR                  XRToolsStartXR         addons/godot-xr-tools/xr/start_xr.tscn
 ├── WorldEnvironment         WorldEnvironment
-├── PassthroughSwitch        Node                  scripts/passthrough_switch.gd
+├── PassthroughSwitch        Node                   scripts/passthrough_switch.gd
 ├── DirectionalLight3D       DirectionalLight3D
-├── XRRig                    XROrigin3D            scenes/xr/xr_rig.tscn
+├── XRRig                    XROrigin3D             scenes/xr/xr_rig.tscn
+│   └── SceneManager         OpenXRFbSceneManager
+├── SceneCapture             Node                   scripts/scene_capture.gd
+├── RoomMeshVisibility       Node                   scripts/group_visibility.gd
+├── Controls                 Node
+│   ├── ScanRoom             Node                   scripts/xr_button.gd
+│   └── ToggleRoomMesh       Node                   scripts/xr_button.gd
 ├── FallbackFloor            StaticBody3D
-│   └── CollisionShape3D                           WorldBoundaryShape3D
-└── StartArea                Node3D                scripts/start_area.gd
-    ├── Ball                 XRToolsPickable       blueprints/props/ball.tscn
-    └── LogPanel             Node3D                scenes/ui/log_panel.tscn
+│   └── CollisionShape3D                            WorldBoundaryShape3D
+└── StartArea                Node3D                 scripts/start_area.gd
+    ├── Ball                 XRToolsPickable        blueprints/props/ball.tscn
+    └── LogPanel             Node3D                 scenes/ui/log_panel.tscn
 ```
 
 | Node | What it does |
@@ -137,11 +151,21 @@ MRRoom                       Node3D
 | `DirectionalLight3D` | One light, so virtual objects have shading. |
 | `PassthroughSwitch` | Turns passthrough on or off through `StartXR` and swaps the background between transparent and an opaque colour. It applies the wanted state again every time the app gains focus. Call `toggle()` or `set_enabled()` on it. |
 | `XRRig` | The player. Described below. |
-| `FallbackFloor` | An invisible, infinite floor at `y = 0`, so dropped objects land somewhere. |
+| `SceneManager` | The Meta node that turns the headset's room scan into Godot nodes. It has to be a child of the `XROrigin3D`. Described in [The room](#8-the-room). |
+| `SceneCapture` | Handles everything around the room scan: none exists yet, the user asks for a new one, one was just finished or cancelled, or permission is missing. |
+| `RoomMeshVisibility` | Shows or hides every node in the group `room_mesh`. The room wireframe starts hidden. |
+| `Controls` | The button mapping. Each child turns one button of one hand into a `pressed` signal, and that signal is connected to a method in the Node dock. |
+| `FallbackFloor` | An invisible, infinite floor at `y = 0`, so dropped objects land somewhere even where the room scan has gaps. |
 | `StartArea` | Whatever should appear in front of the user. Its children are laid out in the editor as if the node's origin were the floor under the user's feet and -Z the direction they face. When the app gains focus, `place()` moves the node under the user's head and puts every child back at its authored spot. Physics bodies are held still there until something moves them. |
 | `SessionLog` | Writes the XR session's life cycle to the log. |
 
-The `xr_started` signal of `StartXR` is connected to `StartArea.place()` in the editor's Node dock. That connection is the reason the ball appears in front of you.
+The wiring between nodes is done with signal connections that you can see in the editor's Node dock:
+
+| Signal | Connected to | Effect |
+|---|---|---|
+| `StartXR.xr_started` | `StartArea.place()` | The ball and the panel appear in front of you. |
+| `Controls/ScanRoom.pressed` | `SceneCapture.rescan()` | The left Menu button starts a room scan. |
+| `Controls/ToggleRoomMesh.pressed` | `RoomMeshVisibility.toggle()` | The left trigger shows or hides the wireframe. |
 
 ### The player rig
 
@@ -185,13 +209,18 @@ XRRig                          XROrigin3D
 
 | Script | Attached to | Job |
 |---|---|---|
-| `log.gd` | Autoload `Log` | The application log. See [Logging and debugging](#10-logging-and-debugging). |
+| `log.gd` | Autoload `Log` | The application log. See [Logging and debugging](#11-logging-and-debugging). |
 | `xr_session_log.gd` | `SessionLog` | Logs when XR starts, fails, gains or loses focus, and what the headset supports. |
 | `xr_input_log.gd` | `InputLog` under each controller and hand | Logs every button, gesture, interaction-profile change, tracking change and pickup. |
-| `select_button_pickup.gd` | Both `FunctionPickup` nodes | Makes a hand pinch grab. See the next section. |
+| `select_button_pickup.gd` | Both `FunctionPickup` nodes | Lets a pinch grab on runtimes that report hands as a simple controller. See [Hands and controllers](#7-hands-and-controllers). |
 | `controller_visuals.gd` | Both `…ControllerVisuals` nodes | Hides the controller model and hints while a tracked hand, not a controller, drives the tracker. |
 | `passthrough_switch.gd` | `PassthroughSwitch` | Passthrough on or off. |
 | `start_area.gd` | `StartArea` | Brings its children in front of the user. |
+| `scene_capture.gd` | `SceneCapture` | The room scan: missing, requested, finished, cancelled, not permitted. |
+| `room_surface.gd` | `blueprints/room/room_surface.tscn` and its variants | Builds one piece of the room from an entity of the scan. |
+| `room_mesh.gd` | `blueprints/room/room_mesh.tscn` | Builds the wireframe of the captured room mesh. |
+| `group_visibility.gd` | `RoomMeshVisibility` | Shows or hides a whole group of nodes. |
+| `xr_button.gd` | The children of `Controls` | Turns one button of one hand into a signal. |
 | `log_panel.gd` | `LogPanel` | Shows the latest log entries on a panel. |
 
 Two more autoloads, `XRToolsUserSettings` and `XRToolsRumbleManager`, are registered by the XR Tools plugin for its own nodes.
@@ -201,10 +230,10 @@ Two more autoloads, `XRToolsUserSettings` and `XRToolsRumbleManager`, are regist
 1. Godot starts. Because OpenXR is enabled in the project settings, the engine connects to the headset's runtime before any scene is loaded.
 2. The `Log` autoload writes its first entry with the renderer, the device and the Godot version.
 3. The main scene loads. `StartXR` switches the viewport to XR and requests passthrough.
-4. The headset reports that the session has begun. `StartXR` sets the refresh rate and the physics rate.
+4. The headset reports that the session has begun. `StartXR` sets the refresh rate and the physics rate. `SceneManager` asks the headset for the saved room scan and creates one scene per entity as they arrive.
 5. The headset gives the app **focus**, which means it is visible and receives input. `StartXR` emits `xr_started`. In response `SessionLog` writes what the headset supports, `PassthroughSwitch` applies passthrough again, and half a second later `StartArea` brings the ball and the log panel in front of you.
-6. From then on the headset updates the camera, the controller nodes and the hand nodes every frame. Your scripts react to their signals.
-7. When you open the system menu or take the headset off, the app loses focus and `StartXR` emits `xr_ended`. When you come back, step 5 runs again.
+6. From then on the headset updates the camera, the controller nodes, the hand nodes and the room anchors every frame. Your scripts react to their signals.
+7. When you open the system menu, start a room scan or take the headset off, the app loses focus and `StartXR` emits `xr_ended`. When you come back, step 5 runs again.
 
 ## 7. Hands and controllers
 
@@ -215,7 +244,7 @@ The runtime describes each hand through a **tracker**, and a tracker offers seve
 - the **aim** pose points the way you would point a laser. In the action map it is also bound to the pose named `default`;
 - the **grip** pose sits where your palm closes around the controller handle.
 
-Buttons and gestures do not reach your scripts under their hardware names. The **action map** (`openxr_action_map.tres`, edited in the **OpenXR Action Map** panel at the bottom of the editor) defines named **actions** such as `grip`, `trigger_click`, `ax_button` or `select_button`, and binds them to the inputs of each kind of device. A set of bindings for one kind of device is an **interaction profile**. For the Quest Touch controller, for example, `grip` is bound to the squeeze value and `ax_button` to the A and X buttons.
+Buttons and gestures do not reach your scripts under their hardware names. The **action map** (`openxr_action_map.tres`, edited in the **OpenXR Action Map** panel at the bottom of the editor) defines named **actions** such as `grip`, `trigger_click`, `ax_button` or `menu_button`, and binds them to the inputs of each kind of device. A set of bindings for one kind of device is an **interaction profile**. For the Quest Touch controller, for example, `grip` is bound to the squeeze value and `ax_button` to the A and X buttons.
 
 ### Two ways the app sees a tracked hand
 
@@ -224,7 +253,29 @@ When you put the controllers down, the headset tracks your bare hands, and each 
 1. As a **hand tracker**, `/user/hand_tracker/left` or `/user/hand_tracker/right`, with the position of 26 joints. This is what poses the hand mesh.
 2. As the usual `left_hand` or `right_hand` **controller tracker**, now driven by a different interaction profile. The same `XRController3D` nodes keep working: their pose follows the hand, and gestures arrive as actions.
 
-Because of the second way, code written for controllers can keep working with hands. The catch is that hands produce fewer actions than a controller does.
+You can watch the switch in the log. On a Quest 3 the profile of each hand changes from the controller's to the hand's:
+
+```
+[input:left_hand] Interaction profile is now /interaction_profiles/oculus/touch_controller
+[input:left_hand] Interaction profile is now /interaction_profiles/none
+[input:left_hand] Interaction profile is now /interaction_profiles/ext/hand_interaction_ext
+```
+
+The hand tracker also says where its joints come from. While you hold a controller, the headset estimates your fingers from it and the log says `inferred from controller`. With bare hands it says `optical`, meaning the cameras see them.
+
+### What a hand can do
+
+The **hand interaction profile** offers three gestures, each as a value from 0 to 1. The action map binds them like this:
+
+| Gesture | Action | Used here for |
+|---|---|---|
+| Grasp: closing the hand | `grip` | Picking things up |
+| Pinch: thumb and index finger touching | `primary` | Nothing yet |
+| Aim activate: pointing at something | `secondary` | Nothing yet |
+
+Each gesture also has a "ready" flag, bound to `grip_click`, `primary_click` and `secondary_click`. A ready flag says that the hand is in a position where the gesture could happen, not that it happened, so these three switch on and off all the time while hands are tracked.
+
+A tracked hand has no buttons. `menu_button`, `trigger_click`, `ax_button` and the others never fire, so anything mapped under `Controls` needs a controller.
 
 ### Why there are two controller nodes per hand
 
@@ -236,13 +287,89 @@ Because of the second way, code written for controllers can keep working with ha
 
 Every frame the pickup reads the analog `grip` action of its controller. When the value passes the grip threshold (0.7 by default) it picks up the closest candidate. While held, the object is frozen, follows the hand, and sits on the *Held Objects* layer. On release the pickup hands the object the average velocity of the last few frames, which is what makes a throw.
 
-### Why a pinch needs an adapter
+Because closing a tracked hand also produces `grip`, the same pickup node serves controllers and hands.
 
-A tracked hand has no grip value. On a Quest a pinch arrives as a press and release of the `select_button` action instead. `scripts/select_button_pickup.gd` extends `XRToolsFunctionPickup` and forwards those two events to the same grab and release code. The action it listens to is the exported property `select_pickup_button`.
+### The pinch adapter
 
-To see which actions your headset really sends, pinch and watch the log panel. `xr_input_log.gd` writes a line such as `Pressed select_button` for each of them, and `Interaction profile is now …` whenever the headset switches between controller and hand.
+Some runtimes do not offer the hand interaction profile and report tracked hands as a *simple controller* instead. There is no grip value there, and a pinch arrives as a press of the `select_button` action. `scripts/select_button_pickup.gd` extends `XRToolsFunctionPickup` and forwards that press and release to the same grab and release code, so hands can grab on those runtimes too. The action it listens to is the exported property `select_pickup_button`. On a Quest 3 with current software the adapter stays idle.
 
-## 8. The Meta API in this project
+To see what your headset sends, set the log panel's **Lowest Level** to *Debug* and use your hands. `xr_input_log.gd` writes a line such as `Pressed grip_click` for every action.
+
+## 8. The room
+
+### What the headset knows about your room
+
+A Quest can scan the room you are in. The system feature is called **Space Setup**, and the result is stored on the headset, not in the app. It consists of **entities**. Each entity has:
+
+- one or more **semantic labels** saying what it is: `floor`, `ceiling`, `wall_face`, `invisible_wall_face`, `door_frame`, `window_frame`, `wall_art`, `table`, `couch`, `bed`, `storage`, `screen`, `lamp`, `plant`, `other`, and `global_mesh`;
+- a shape: a flat rectangle for a wall or floor, a box for furniture, or, for `global_mesh`, a triangle mesh of everything the headset saw;
+- a position that the headset keeps tracking, so the entity stays aligned with the real thing.
+
+An app needs the user's permission to read this. The Vendors plugin asks for it when the app starts.
+
+### From entities to nodes
+
+`OpenXRFbSceneManager` does the conversion. For every entity it:
+
+1. creates an `XRAnchor3D` under the `XROrigin3D` and lets the headset keep it in place;
+2. instances a scene as a child of that anchor. You choose the scene per label in the Inspector, with **Default Scene** for labels you leave empty;
+3. calls `setup_scene(entity)` on the new scene, handing it the entity as an `OpenXRFbSpatialEntity`.
+
+The scene then builds itself from the entity. This project uses three of the entity's methods:
+
+| Method | Returns |
+|---|---|
+| `get_semantic_labels()` | The labels, as text |
+| `create_collision_shape()` | A collision shape in the entity's shape |
+| `create_mesh_instance()` | A mesh in the entity's shape |
+| `get_triangle_mesh()` | The raw triangles, for the global mesh |
+
+### The room blueprints
+
+`blueprints/room/room_surface.tscn` is the scene for one piece of the room:
+
+```
+RoomSurface        StaticBody3D      scripts/room_surface.gd
+└── Overlay        Node3D            in the group room_overlays
+    └── Label      Label3D
+```
+
+`setup_scene()` puts the collision shape directly under the body, which makes the real surface solid for virtual objects. It puts the mesh under `Overlay`, drawn with the scene's exported **Material**, and writes the labels into `Label`. Keeping everything visible under `Overlay` means the overlay can be hidden without removing the collision.
+
+The other scenes in the folder are inherited from it and change one or two properties:
+
+| Scene | Assigned to the labels | Material | Solid |
+|---|---|---|---|
+| `room_surface.tscn` | Default Scene: everything not listed below | `room_other.tres` | Yes |
+| `surface_floor.tscn` | `floor` | `room_floor.tres` | Yes |
+| `surface_ceiling.tscn` | `ceiling` | `room_ceiling.tres` | Yes |
+| `surface_wall.tscn` | `wall_face` | `room_wall.tres` | Yes |
+| `surface_wall_invisible.tscn` | `invisible_wall_face` | `room_wall.tres` | No |
+| `surface_door.tscn` | `door_frame` | `room_door.tres` | No |
+| `surface_window.tscn` | `window_frame` | `room_window.tres` | No |
+| `surface_furniture.tscn` | `table`, `couch`, `bed`, `storage` | `room_furniture.tres` | Yes |
+
+A door frame, a window frame and an invisible wall mark a place in the room, not an obstacle. Their scenes leave the *Static World* physics layer, so objects pass through them.
+
+The materials are in `assets/materials/`. They all use `assets/shaders/room_grid.gdshader` and differ in colour.
+
+`blueprints/room/room_mesh.tscn` is assigned to `global_mesh`. It draws the captured triangles as a wireframe, with the material `room_wireframe.tres`, and has no collision. It is in the group `room_mesh`, which starts hidden.
+
+### Scanning
+
+`SceneManager` loads the saved scan by itself when the session starts. `SceneCapture` covers the rest:
+
+| Situation | What happens |
+|---|---|
+| The headset has no scan of this room | `SceneCapture` asks the headset to start Space Setup. |
+| You press the left Menu button | The same. Your app loses focus while you scan. |
+| You finish the scan | All room nodes are removed and created again from the new scan. |
+| You cancel the scan | Nothing changes. |
+| The app may not read spatial data | `SceneCapture` asks for the permission and loads the room once it is granted. |
+
+Entities arrive one by one, and the headset does not say when the last one has come. `SceneCapture` waits for half a second of silence and then writes one summary to the log, for example `Room loaded: 9 pieces {"floor":1,"wall_face":4,"table":1,…}`.
+
+## 9. The Meta API in this project
 
 A Meta feature has to be switched on in up to three places.
 
@@ -255,13 +382,13 @@ A Meta feature has to be switched on in up to three places.
 | `extensions/hand_tracking` | The hand trackers with their 26 joints | `LeftHand`, `RightHand` |
 | `extensions/hand_tracking_unobstructed_data_source` | Hand joints measured by the headset cameras | `LeftHand`, `RightHand` |
 | `extensions/hand_tracking_controller_data_source` | Hand joints estimated from a held controller | `LeftHand`, `RightHand` |
-| `extensions/hand_interaction_profile` | The hand interaction profile, one of the ways a tracked hand can drive the `left_hand` and `right_hand` trackers | `LeftController`, `RightController` |
+| `extensions/hand_interaction_profile` | The hand interaction profile, which lets a tracked hand drive the `left_hand` and `right_hand` trackers | `LeftController`, `RightController` |
 | `extensions/meta/passthrough` | Passthrough | `StartXR`, `PassthroughSwitch` |
 | `extensions/meta/render_model` | Controller models from the headset | `OpenXRFbRenderModel` |
 | `extensions/meta/hand_tracking_mesh` | Hand meshes from the headset | `OpenXRFbHandTrackingMesh` |
 | `extensions/meta/simultaneous_hands_and_controllers` | Hands and controllers tracked at the same time | The rig as a whole |
-| `extensions/meta/scene_api` | The room scan: floor, walls, furniture | No scene yet |
-| `extensions/meta/anchor_api` | Spatial anchors | No scene yet |
+| `extensions/meta/scene_api` | The room scan: floor, walls, furniture | `SceneManager` |
+| `extensions/meta/anchor_api` | Spatial anchors, which the room scan is built on | `SceneManager` |
 | `extensions/meta/environment_depth` | Live depth for occlusion | No scene yet |
 
 **2. The export preset.** Under **Project > Export > Quest**. These options end up in the Android manifest, which is where the headset reads what an app is allowed to use.
@@ -276,25 +403,25 @@ A Meta feature has to be switched on in up to three places.
 | `meta_xr_features/render_model` | Required | Permission and feature `RENDER_MODEL` |
 | `meta_xr_features/quest_2_support`, `quest_3_support` | On | `com.oculus.supportedDevices` = `quest2\|quest3\|quest3s` |
 
-The plugin also adds the permissions `com.oculus.permission.USE_SCENE` and `com.oculus.permission.USE_ANCHOR_API` on its own, because the scene and anchor APIs are enabled in the project settings.
+The plugin also adds the permissions `com.oculus.permission.USE_SCENE` and `com.oculus.permission.USE_ANCHOR_API` on its own, because the scene and anchor APIs are enabled in the project settings. `USE_SCENE` is the one the user has to grant on the headset.
 
-**3. Nodes.** The feature only does something once a node from the plugin is in the scene: `OpenXRFbRenderModel` under a controller, `OpenXRFbHandTrackingMesh` under a hand. Passthrough is the exception. It needs no node, only the blend mode and a transparent background.
+**3. Nodes.** The feature only does something once a node from the plugin is in the scene: `OpenXRFbRenderModel` under a controller, `OpenXRFbHandTrackingMesh` under a hand, `OpenXRFbSceneManager` under the origin. Passthrough is the exception. It needs no node, only the blend mode and a transparent background.
 
-## 9. Physics layers
+## 10. Physics layers
 
 The project uses the layer numbers of XR Tools, so its ready-made nodes work with their default settings.
 
 | Layer | Name | Used here for |
 |---|---|---|
-| 1 | Static World | `FallbackFloor` |
+| 1 | Static World | The solid pieces of the room, and `FallbackFloor` |
 | 3 | Pickable Objects | The ball while it is free |
 | 17 | Held Objects | The ball while it is held |
-| 21 | Pointable Objects | Reserved for things a pointer can hit |
+| 21 | Pointable Objects | Every piece of the room, solid or not, so a pointer can hit it |
 | 23 | UI Objects | Reserved for interactive panels |
 
-A pickable object collides with layers 1, 2 and 3, and with held objects and hands (17 and 18). Layer 1 is why the ball lands on the floor.
+A pickable object collides with layers 1, 2 and 3, and with held objects and hands (17 and 18). Layer 1 is why the ball lands on the floor and on your table.
 
-## 10. Logging and debugging
+## 11. Logging and debugging
 
 On a headset you cannot see the editor's output, so the app keeps its own log.
 
@@ -312,16 +439,18 @@ Log.error("anchors", "Could not write the anchor file")
 The first argument is a tag that says which part of the app is speaking. The optional dictionary is appended as JSON. Every entry carries the time and the level:
 
 ```
-14:53:12.377 INFO  [app] TEMPLATE-TUTORIAL_Scheleton_KISA_MR_Starter 0.1.0 started {"debug_build":true,"device":"GenericDevice","driver":"vulkan","godot":"4.7-stable (official)","renderer":"mobile"}
+15:27:48.738 INFO  [app] TEMPLATE-TUTORIAL_Scheleton_KISA_MR_Starter 0.1.0 started {"debug_build":true,"device":"Quest 3","driver":"vulkan","godot":"4.7-stable (official)","renderer":"mobile"}
 ```
+
+Use `debug` for things that happen many times a second or that only matter while hunting a problem, and `info` for things worth knowing about.
 
 ### Reading the log
 
 | Where | How |
 |---|---|
-| In the headset | The log panel in the room shows the latest entries. |
+| In the headset | The log panel in the room shows the latest entries at level *Info* and above. To also see every button, gesture and tracking change, select the `LogPanel` node and set **Lowest Level** to *Debug*. |
 | Live, over USB | `adb logcat -s godot` |
-| Afterwards, as files | The engine writes everything, including engine and script errors, to `user://logs/mr_starter.log` and keeps the files of the last few sessions. With the headset connected, `tools/pull_logs.sh` copies them into `logs_from_headset/`. This only works for debug builds. |
+| Afterwards, as files | The engine writes everything, at every level and including engine and script errors, to `user://logs/mr_starter.log` and keeps the files of the last few sessions. With the headset connected, `tools/pull_logs.sh` copies them into `logs_from_headset/`. This only works for debug builds. |
 
 File logging is a Godot feature, switched on under **Project Settings > Debug > File Logging**.
 
@@ -329,12 +458,14 @@ File logging is a Godot feature, switched on under **Project Settings > Debug > 
 
 | Entry | Meaning |
 |---|---|
-| `[app] … started {"renderer":"mobile", …}` | The app started. `device` names the headset. |
+| `Vulkan … - Forward Mobile - Using Device …` | Written by the engine: the renderer and the graphics chip. |
+| `[app] … started {"device":"Quest 3", …}` | The app started. |
 | `[xr] Session has focus {…}` | XR is running. `blend_mode` should be `alpha_blend` and `transparent_background` should be `true`. `refresh_hz` is the display rate. |
 | `[passthrough] Passthrough is on` | The passthrough request was accepted. |
-| `[input:left_hand] Interaction profile is now …` | Which kind of device drives that hand: a controller profile or a hand profile. |
-| `[input:left_hand] Pressed …` | An action fired. This is how you find the name of a gesture. |
-| `[input:hand_tracker/left] Tracking found` | The headset sees that hand. |
+| `[input:left_hand] Interaction profile is now …` | Which kind of device drives that hand: a controller or a tracked hand. |
+| `[input:left_hand] Picked up Ball` | A pickup. |
+| `[room] Room loaded: 9 pieces {…}` | The room scan was turned into nodes, with the number of pieces per label. |
+| `[controls] ScanRoom: menu_button on left_hand` | A mapped button was pressed. |
 | `[start_area] Placed in front of the user` | The ball and the panel were brought to you. |
 
 ### Common problems
@@ -343,12 +474,14 @@ File logging is a Godot feature, switched on under **Project Settings > Debug > 
 |---|---|
 | The background is black instead of your room | The `[xr] Session has focus` entry. If `blend_mode` is not `alpha_blend`, or the log warns that the headset did not accept passthrough, check `extensions/meta/passthrough` in the project settings and `meta_xr_features/passthrough` in the export preset. |
 | The log says `XR did not start` | OpenXR could not be initialised. Check that the export preset uses XR mode OpenXR with the Meta plugin enabled. On a computer without a headset this message is expected. |
-| No hand meshes | Hand tracking must be switched on in the headset's own settings. Look for `Tracking found` entries from `hand_tracker`. Hand tracking needs reasonable light. |
-| A pinch does not grab | Pinch and read which `Pressed …` entry appears. If it is not `select_button`, set that name in the `select_pickup_button` property of both `FunctionPickup` nodes. |
+| No hand meshes | Hand tracking must be switched on in the headset's own settings. Hand tracking needs reasonable light. |
+| A hand does not grab | Close the whole hand around the object; a pinch is not enough. If that does not work, set the panel to *Debug* and check which interaction profile and which actions your headset reports for hands. |
+| No grids on your floor and walls | Look for a `[room]` entry. `Room loaded: 0 pieces`, or no entry at all, means there is no scan of this room: press the left Menu button. A warning about permission means the app was not allowed to use spatial data: allow it in the headset's app permissions. |
+| The grids do not line up with the room | The scan is out of date or was made carelessly. Scan again. |
 | The ball is not where you are | Open and close the system menu. Regaining focus places the start area again. |
 | No controller models | Check `extensions/meta/render_model` in the project settings and `meta_xr_features/render_model` in the export preset. |
 
-## 11. Testing without a headset
+## 12. Testing without a headset
 
 Two scripts check the project from a terminal:
 
@@ -356,15 +489,17 @@ Two scripts check the project from a terminal:
 # Load every scene, script and resource
 godot --headless --xr-mode off --path . -s tools/check_project.gd
 
-# Run the main stage and test physics, grabbing, the start area and logging
+# Run the main stage and test physics, grabbing, the room blueprints, the controls and logging
 godot --headless --xr-mode off --fixed-fps 60 --path . -s tools/smoke_test.gd
 ```
 
-Both print one Jolt warning that comes from XR Tools, and the smoke test reports that OpenXR failed to initialise. Both are expected: without a headset the app runs as a flat desktop preview.
+The smoke test replaces the headset's room scan with a stand-in entity, so it can check that a ball dropped over a table comes to rest on it.
 
-What these checks cannot tell you is how the app behaves on a headset. Passthrough, tracking and gestures have to be tried on the device.
+Both scripts print one Jolt warning that comes from XR Tools, and the smoke test reports that OpenXR failed to initialise. Both are expected: without a headset the app runs as a flat desktop preview.
 
-## 12. Extending the template
+What these checks cannot tell you is how the app behaves on a headset. Passthrough, tracking, gestures and the real room have to be tried on the device.
+
+## 13. Extending the template
 
 **Add an object you can pick up.**
 
@@ -375,20 +510,24 @@ What these checks cannot tell you is how the app behaves on a headset. Passthrou
 
 **Change what appears in front of the user.** Move, add or remove children of `StartArea`. Remember that its origin stands for the floor under the user's feet.
 
-**React to a button.** Connect the `button_pressed` signal of a controller node to a method. The argument is the action name from the action map.
+**Give one kind of surface its own look.** To change a colour, edit the material in `assets/materials/`. To change more, make a new inherited scene of `blueprints/room/room_surface.tscn`, give it another material, and assign it to the label's slot on the `SceneManager` node.
+
+**Do something with every table.** Write a scene with a `setup_scene(entity)` method and assign it to the `table` slot of the `SceneManager`. The scene is created on each table of the room, already in the right place.
+
+**React to a button.** Add a `Node` under `Controls`, attach `scripts/xr_button.gd`, choose the hand and the action, and connect its `pressed` signal to a method.
 
 **Switch passthrough from your own code.** Call `toggle()` on the `PassthroughSwitch` node, or connect a signal to it.
 
 **Log what your code does.** Call `Log.info("your_tag", "what happened")`.
 
-## 13. Further reading
+## 14. Further reading
 
 - Godot XR documentation: [setting up XR](https://docs.godotengine.org/en/stable/tutorials/xr/setting_up_xr.html), [AR and passthrough](https://docs.godotengine.org/en/stable/tutorials/xr/ar_passthrough.html), [hand tracking](https://docs.godotengine.org/en/stable/tutorials/xr/openxr_hand_tracking.html), [OpenXR settings](https://docs.godotengine.org/en/stable/tutorials/xr/openxr_settings.html), [deploying to Android](https://docs.godotengine.org/en/stable/tutorials/xr/deploying_to_android.html)
 - Godot OpenXR Vendors manual: [passthrough](https://godotvr.github.io/godot_openxr_vendors/manual/meta/passthrough.html), [hand tracking](https://godotvr.github.io/godot_openxr_vendors/manual/meta/hand_tracking.html), [scene manager](https://godotvr.github.io/godot_openxr_vendors/manual/meta/scene_manager.html), [spatial anchors](https://godotvr.github.io/godot_openxr_vendors/manual/meta/spatial_anchors.html), [environment depth](https://godotvr.github.io/godot_openxr_vendors/manual/meta/environment_depth.html)
 - Godot XR Tools: [documentation](https://godotvr.github.io/godot-xr-tools/), in particular the [pickup function](https://godotvr.github.io/godot-xr-tools/docs/pickup/)
 - The workshop session on AR in Godot by Bastiaan Olij, from which the hand and passthrough setup of this template comes: [recording](https://www.youtube.com/watch?v=Abb5pyP1r3w)
 
-## 14. Credits and licenses
+## 15. Credits and licenses
 
 This template brings together parts and ideas from three starter projects: the Meta Scene Sample of Godot OpenXR Vendors, the EHU AR demo by Bastiaan Olij, and Quest Room Lab. It is published under the MIT License, see [LICENSE](LICENSE). The bundled addons and reused parts keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

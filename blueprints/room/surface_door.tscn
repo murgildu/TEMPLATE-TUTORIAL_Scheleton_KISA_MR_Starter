@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://l0jm8cm6jq55"]
+
+[ext_resource type="PackedScene" path="res://blueprints/room/room_surface.tscn" id="1_base"]
+[ext_resource type="Material" path="res://assets/materials/room_door.tres" id="2_material"]
+
+[node name="SurfaceDoor" instance=ExtResource("1_base")]
+collision_layer = 1048576
+material = ExtResource("2_material")
