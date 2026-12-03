@@ -17,7 +17,7 @@ Last updated 2026-12-03.
 
 All six steps are merged into `main`. The first version is complete. What comes next is in "Deferred" and "Ideas".
 
-The wandering plushie, the first addition after the first version, is on the branch `feature-plushie` and waits for its headset check.
+The wandering plushie, the first addition after the first version, is merged into `main` as well.
 
 ### Headset result for steps 1 and 2
 
@@ -230,6 +230,8 @@ Headset check:
 
 First headset report, 2026-12-04: it moves all right, but it started outside the room. The start spot was changed as described above.
 
+Second headset report, 2026-12-04, with the new start spot: accepted by the tester with enthusiasm. No log files were pulled for either test, so there is no record of how often it turned or why. It is merged into `main`.
+
 Things only the headset can tell: how it looks, whether the scale and speed feel right, and how it behaves at the edges of the real scan, where the floor of the scan ends and only the fallback floor is left.
 
 ## Working rules
@@ -358,7 +360,7 @@ XR Tools has nothing for room capture, spatial anchors, live depth or passthroug
 | `anchor_persistence.gd` | Done | Saves anchor UUIDs and their colour to a JSON file in `user://`, and asks for them again at start-up. |
 | `environment_depth.gd` | Done | Starts and stops the headset's depth measurement with the visibility of the depth node. Replaces the planned `depth_switch.gd`. |
 | `controller_model.gd` | Done | Gives the controller model's materials a render priority below the depth node's. |
-| `wanderer.gd` | Built, waiting for the headset check | Makes a pickable walk about on whatever it stands on. |
+| `wanderer.gd` | Done | Makes a pickable walk about on whatever it stands on. |
 
 ## Planned controls
 
