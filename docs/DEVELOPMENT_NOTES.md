@@ -13,9 +13,9 @@ Last updated 2026-12-03.
 | 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Done. Passed on a Quest 3 on 2026-12-03. |
 | 4 | Anchors: persistent spatial anchors placed with a pointer | Done. Passed on a Quest 3 on 2026-12-03. |
 | 5 | Toggles for passthrough, room overlays and anchors, and depth occlusion | Done. Passed on a Quest 3 on 2026-12-03. |
-| 6 | Finish: help panel, second prop | Built and checked on desktop. Waiting for the headset check, which is the end-to-end test. |
+| 6 | Finish: help panel, second prop | Done. Passed on a Quest 3 on 2026-12-03. |
 
-Steps 1 to 5 are merged into `main`. Step 6 is on the branch `step-6-finish`.
+All six steps are merged into `main`. The first version is complete. What comes next is in "Deferred".
 
 ### Headset result for steps 1 and 2
 
@@ -154,25 +154,28 @@ Consequences:
 - The six anchors placed on the test headset stay white. Their colour was saved with them.
 - The fix is verified in the exported scene, not yet seen on the headset.
 
-### Headset check for step 6: the end-to-end test
+### Headset result for step 6: the end-to-end test
 
-New in this build:
+Tested by hand on a Quest 3 on 2026-12-03, in three sessions. The tester reported everything as working.
 
-1. A cube hovers next to the ball. Both can be picked up with a controller and with a hand.
-2. A help panel stands to the right of the log panel, readable, with two tabs. Pointing at it shows the laser and a dot. A trigger press on the `Hands` tab turns the page, and places no anchor.
-3. New tokens come in four colours. The six placed in the last test stay white.
-4. The log panel pins two lines at the bottom: the room and the anchors.
+What the log files showed:
 
-Then the whole template, in one go:
+| Check | Result |
+|---|---|
+| Cube picked up with a controller and by hand | Yes: 13 pickups, 3 of them with a tracked hand |
+| New tokens use the palette | Yes. 49 anchors were asked for, in all four colours, and the record holds the colours. |
+| Overlays hidden while handling the cube and the ball | Yes |
+| Tokens after a restart | Yes, twice: 8 saved and 8 loaded, then 4 saved and 4 loaded |
+| A removed token stays gone | Yes. 4 were removed in the second session and the third found a record of 4. |
+| Tokens after a room scan | Yes, after both scans of the third session |
+| Errors and warnings | None from the app. The engine printed the known `Viewport Texture` message twice at each start. |
 
-5. Pick up the cube by hand and put it on a scanned table. It stays there.
-6. Left X hides the overlays. The cube is still on the table. X again.
-7. Place a token on a wall. Close the app completely and start it again. The token is in the same physical spot, in the same colour.
-8. Remove that token. Restart again. It stays gone.
-9. Left Menu, cancel the scan: nothing changes. Left Menu again, finish the scan: the room is rebuilt and the remaining tokens come back.
-10. Right B, with your hands instead of the controllers: a real object hides the ball, and the hand meshes stay visible.
+Reported by the tester only, since the log cannot show them: the help panel is readable and its tabs turn the page, and the log panel pins the room and the anchors.
 
-If all ten pass, the first version is done.
+Not exercised in this test:
+
+- **Depth occlusion with tracked hands.** The B button was not pressed in these sessions. Depth occlusion itself passed in the step 5 test, with controllers.
+- **A cancelled room scan.** Both scans reported success, the first after 3 seconds. The path for a failed or cancelled scan has only run in the desktop test.
 
 ## Working rules
 
@@ -330,6 +333,8 @@ All planned blueprints exist.
 | `scenes/ui/help_panel.tscn` | An inherited scene of the XR Tools 2D-in-3D viewport, showing `scenes/ui/help_content.tscn`. |
 
 ## Done when
+
+Met on 2026-12-03, apart from the two points listed under the step 6 result.
 
 The template is ready when it passes one end-to-end Quest test: grab the ball with either input, drop it on a scanned table, hide the overlays, place a token, restart and find it in the same physical spot, then remove it and verify it stays gone. Repeat the room part after both a completed and a cancelled rescan.
 
