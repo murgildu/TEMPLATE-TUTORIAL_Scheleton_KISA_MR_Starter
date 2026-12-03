@@ -19,6 +19,11 @@
 [ext_resource type="Script" path="res://scripts/scene_capture.gd" id="17_scene_capture"]
 [ext_resource type="Script" path="res://scripts/group_visibility.gd" id="18_group_visibility"]
 [ext_resource type="Script" path="res://scripts/xr_button.gd" id="19_xr_button"]
+[ext_resource type="PackedScene" path="res://blueprints/anchors/anchor_token.tscn" id="20_anchor_token"]
+[ext_resource type="Script" path="res://scripts/controller_visuals.gd" id="21_controller_visuals"]
+[ext_resource type="PackedScene" path="res://addons/godot-xr-tools/functions/function_pointer.tscn" id="22_function_pointer"]
+[ext_resource type="Script" path="res://scripts/anchor_placer.gd" id="23_anchor_placer"]
+[ext_resource type="Script" path="res://scripts/anchor_persistence.gd" id="24_anchor_persistence"]
 
 [sub_resource type="Environment" id="Environment_passthrough"]
 background_mode = 1
@@ -67,9 +72,35 @@ scenes/bed = ExtResource("15_surface_furniture")
 scenes/storage = ExtResource("15_surface_furniture")
 scenes/global_mesh = ExtResource("16_room_mesh")
 
+[node name="AnchorManager" type="OpenXRFbSpatialAnchorManager" parent="XRRig"]
+scene = ExtResource("20_anchor_token")
+
+[node name="RightPointer" type="XRController3D" parent="XRRig"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 1.1, -0.35)
+tracker = &"right_hand"
+pose = &"aim"
+script = ExtResource("21_controller_visuals")
+
+[node name="FunctionPointer" parent="XRRig/RightPointer" instance=ExtResource("22_function_pointer")]
+distance = 6.0
+laser_length = 1
+show_target = true
+target_radius = 0.012
+collide_with_areas = true
+
 [node name="SceneCapture" type="Node" parent="." node_paths=PackedStringArray("scene_manager")]
 script = ExtResource("17_scene_capture")
 scene_manager = NodePath("../XRRig/SceneManager")
+
+[node name="AnchorPlacer" type="Node" parent="." node_paths=PackedStringArray("anchor_manager", "pointer")]
+script = ExtResource("23_anchor_placer")
+anchor_manager = NodePath("../XRRig/AnchorManager")
+pointer = NodePath("../XRRig/RightPointer/FunctionPointer")
+colors = PackedColorArray(0.357, 0.878, 0.757, 1, 1, 0.69, 0.502, 1, 0.553, 0.682, 1, 1, 0.937, 0.565, 0.725, 1)
+
+[node name="AnchorPersistence" type="Node" parent="." node_paths=PackedStringArray("anchor_manager")]
+script = ExtResource("24_anchor_persistence")
+anchor_manager = NodePath("../XRRig/AnchorManager")
 
 [node name="RoomMeshVisibility" type="Node" parent="."]
 script = ExtResource("18_group_visibility")
@@ -85,6 +116,11 @@ script = ExtResource("19_xr_button")
 script = ExtResource("19_xr_button")
 action = "trigger_click"
 
+[node name="PlaceAnchorAtHand" type="Node" parent="Controls"]
+script = ExtResource("19_xr_button")
+hand = "right_hand"
+action = "ax_button"
+
 [node name="FallbackFloor" type="StaticBody3D" parent="."]
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="FallbackFloor"]
@@ -98,8 +134,12 @@ position = Vector3(0.12, 1.1, -0.45)
 
 [node name="LogPanel" parent="StartArea" instance=ExtResource("6_log_panel")]
 position = Vector3(-0.2, 1.15, -1.4)
+pinned_tags = PackedStringArray("room", "anchors")
 
+[connection signal="pointing_event" from="XRRig/RightPointer/FunctionPointer" to="AnchorPlacer" method="_on_pointing_event"]
+[connection signal="pressed" from="Controls/PlaceAnchorAtHand" to="AnchorPlacer" method="place_at_pointer"]
 [connection signal="pressed" from="Controls/ScanRoom" to="SceneCapture" method="rescan"]
 [connection signal="pressed" from="Controls/ToggleRoomMesh" to="RoomMeshVisibility" method="toggle"]
 [connection signal="xr_failed_to_initialize" from="StartXR" to="StartArea" method="place"]
+[connection signal="xr_started" from="StartXR" to="AnchorPersistence" method="load_saved"]
 [connection signal="xr_started" from="StartXR" to="StartArea" method="place"]

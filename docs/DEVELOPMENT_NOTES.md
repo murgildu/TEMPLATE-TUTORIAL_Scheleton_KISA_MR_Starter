@@ -11,11 +11,11 @@ Last updated 2026-12-03.
 | 1 | Skeleton: passthrough, Mobile renderer, logging, Quest export | Done. Passed on a Quest 3 on 2026-12-03. |
 | 2 | Input rig: controllers and tracked hands, both able to pick up a ball | Done. Passed on a Quest 3 on 2026-12-03. |
 | 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Done. Passed on a Quest 3 on 2026-12-03. |
-| 4 | Anchors: persistent spatial anchors placed with a pointer | Not started |
+| 4 | Anchors: persistent spatial anchors placed with a pointer | Built and checked on desktop. Waiting for the headset check. |
 | 5 | Toggles for passthrough, edit mode, wireframe and depth occlusion | Not started |
 | 6 | Finish: help panel, second prop | Not started |
 
-Steps 1 to 3 are merged into `main`.
+Steps 1 to 3 are merged into `main`. Step 4 is on the branch `step-4-anchors`, together with the log panel changes that followed the step 3 test.
 
 ### Headset result for steps 1 and 2
 
@@ -87,6 +87,19 @@ Changes made in response. They were built after the headset test, so they have o
 
 To look at during the next headset test: the pinned line is readable at the bottom of the panel and does not touch the entries above it.
 
+### Headset check for step 4
+
+1. A laser comes out of the right controller and ends in a dot on walls, floor and furniture. It disappears when you put the controllers down and use your hands.
+2. Right trigger on a wall, on a table and on the floor each leaves a token standing on that surface, with the orb pointing away from it. The panel's pinned `anchors` line counts up.
+3. Right A leaves a token in mid-air where the controller is.
+4. Pointing at a token shows a white ring around it. Right trigger then removes it.
+5. Close the app completely and start it again. The tokens are back in the same physical spots, with the same colours and labels, and the removed one stays gone. The pinned line reads `Saved anchors loaded` with equal `in_room` and `saved`.
+6. Press the left Menu button and finish or cancel a scan. The tokens come back afterwards.
+7. The ball still passes through tokens, and the ball and the grip still work as before.
+8. From step 3's follow-up: the pinned lines at the bottom of the panel are readable and do not touch the entries above them.
+
+Then run `tools/pull_logs.sh`. It now also copies `anchors.json`.
+
 ## Working rules
 
 - One branch per build step or pair of steps. It is merged into `main` after its headset check passes.
@@ -141,7 +154,32 @@ Notes on these:
 - `group_visibility.gd` switches a whole group because room pieces are created at run time and there is no single node to hide. Step 5 reuses it for the surface overlays and the anchor tokens.
 - The start area keeps being placed at session focus. Since props hover until grabbed, they do not need the room to exist first, and regaining focus after a scan places them again.
 - The fallback floor stays. It matched the real floor in the headset test and catches objects where the scan has gaps.
+- The pointer and the anchor manager are added in the stage, as children of the rig instance, like the Scene Manager. The pointer needs its own `XRController3D` on the aim pose: under a controller on the default pose, XR Tools assumes a palm pose and applies an offset. Adding it in the stage also lets its `pointing_event` be connected in the stage without making the rig's children editable.
+- `RightPointer` reuses `controller_visuals.gd`, so the laser is hidden while a hand drives the tracker. The ray itself keeps running.
+- The surface normal for a new token comes from the pointer's own `RayCast` child. XR Tools' pointer event carries the hit position but not the normal.
+- The token hides itself and switches its shape off while its `XRAnchor3D` reports no tracking. `show_when_tracked` on the `XRAnchor3D` was tried first and dropped: its default is off, and switching it on does not hide a node that has not been tracked yet. The desktop test drives this with a real tracker, so the engine side is verified.
+- Anchors are loaded on `StartXR.xr_started`, which fires at every focus gain. `load_saved()` skips ids already in the scene or already asked for, so the repeat is harmless, and it is what brings the tokens back after a room scan.
+- `load_anchors()` is called with `erase_unknown_anchors` off. With it on, the plugin erases from the headset every anchor the list does not name, and `load_saved()` may ask for only part of the record.
+- `anchor_persistence.gd` connects to the manager's signals in code, from its exported manager, as `scene_capture.gd` does. The connections a user would want to change (buttons, pointer, start-up) are in the scene file.
 - The hole-punch occluder of the workshop project is not in step 3. It has only ever run on the Compatibility renderer, and a wrong result would cover the room in opaque surfaces. It is listed under "Deferred" as the way to get occlusion on a Quest 2, which has no depth sensor.
+
+## What the Vendors plugin does with anchors
+
+Read from the source of `OpenXRFbSpatialAnchorManager` at tag `5.2.0-stable`, because the manual does not say:
+
+| Question | Answer |
+|---|---|
+| Does `create_anchor()` store the anchor on the headset? | Yes, in local storage. `openxr_fb_spatial_anchor_tracked` is emitted only after that succeeded. If storing fails the plugin logs an error and emits nothing. |
+| What does `untrack_anchor()` do? | Removes the node, erases the anchor from local storage, and emits `openxr_fb_spatial_anchor_untracked` before the erase has finished. |
+| Is `untracked` emitted when a session ends? | No. On `session_stopping`, and when the manager leaves the tree, it frees its nodes and forgets its anchors without a signal and without erasing anything. |
+| Are anchors reloaded when a session begins again? | No. The app has to ask. |
+| What does `erase_unknown_anchors` do in `load_anchors()`? | It queries every stored anchor of the app and erases those the given list does not name, silently. |
+| Coordinates of `create_anchor()` | Global. The manager converts to the origin's space. |
+| Where do the nodes go? | An `XRAnchor3D` named after the id is added under the `XROrigin3D`, as a sibling of the manager. The scene is instanced under it and its setup method is called after it is in the tree. |
+
+So `untracked` always means a deliberate removal, and the record can be deleted on it. The Meta sample's own persistence relies on the same thing.
+
+On the Quest 3 a room scan stops the session and begins a new one: the step 3 log shows `Session begun` a second time when Space Setup closes. Anchors therefore have to be asked for again after a scan.
 
 ## What XR Tools owns
 
@@ -172,9 +210,9 @@ XR Tools has nothing for room capture, spatial anchors, live depth or passthroug
 | `group_visibility.gd` | Done | Shows or hides every node of one group, including nodes that join later. |
 | `scene_capture.gd` | Done | Requests a capture when room data is missing, rebuilds the room after a capture, handles the spatial-data permission, exposes `rescan()`. |
 | `room_surface.gd`, `room_mesh.gd` | Done | The `setup_scene()` method the Vendors plugin calls on each room blueprint. |
-| `anchor_token.gd` | Step 4 | `setup_scene()` for the anchor token, plus its hover highlight. |
-| `anchor_placer.gd` | Step 4 | A pointer press on a surface creates an anchor oriented to the hit normal; a press on a token removes it; one method places a floating anchor at the hand. |
-| `anchor_persistence.gd` | Step 4 | Saves anchor UUIDs and their colour to a JSON file in `user://`. |
+| `anchor_token.gd` | Done | `setup_scene()` for the anchor token, its hover highlight, and hiding while the anchor is not located. |
+| `anchor_placer.gd` | Done | A pointer press on a surface creates an anchor oriented to the hit normal; a press on a token removes it; one method places a floating anchor at the hand. |
+| `anchor_persistence.gd` | Done | Saves anchor UUIDs and their colour to a JSON file in `user://`, and asks for them again at start-up. |
 | `depth_switch.gd` | Step 5 | Live depth occlusion on or off. |
 
 ## Planned controls
@@ -185,8 +223,8 @@ XR Tools has nothing for room capture, spatial anchors, live depth or passthroug
 | Either hand, grasp | Pick up, open the hand to drop | Done |
 | Left Menu | Capture or rescan the room | Done |
 | Left trigger | Captured-mesh wireframe on or off | Done |
-| Right trigger | Place a token on the pointed surface, or remove the pointed token | 4 |
-| Right A | Place a floating token at the hand | 4 |
+| Right trigger | Place a token on the pointed surface, or remove the pointed token | Done |
+| Right A | Place a floating token at the hand | Done |
 | Left X | Anchor edit mode on or off: surface overlays, tokens and the pointer | 5 |
 | Left Y | Passthrough on or off | 5 |
 | Right B | Live depth occlusion on or off | 5 |
@@ -195,7 +233,7 @@ The overlays, the wireframe and live depth have separate controls. Hiding a tabl
 
 ## Blueprints
 
-`room_surface.tscn` with its seven variants and `room_mesh.tscn` exist. The anchor token and the cube are still to come.
+`room_surface.tscn` with its seven variants, `room_mesh.tscn` and `anchor_token.tscn` exist. The cube is still to come.
 
 | Scene | Content |
 |---|---|
@@ -205,10 +243,6 @@ The overlays, the wireframe and live depth have separate controls. Hiding a tabl
 | `blueprints/props/cube.tscn` | A second pickable. |
 
 ## Remaining steps
-
-**4. Anchors.** Add the Spatial Anchor Manager with the token blueprint, the pointer on the right controller, `anchor_placer.gd` and `anchor_persistence.gd`. Persistence keeps its own record of saved anchors and changes it only when an anchor is created or deliberately removed. The Meta sample instead rewrites its file from the anchors currently loaded, so a saved anchor that did not load in one session is dropped at the next save.
-
-Headset check: place tokens on a wall, a table and the floor, place a floating one, remove one, restart the app, and confirm the rest are in the same physical spots and the removed one stays gone.
 
 **5. Toggles and depth.** Wire the remaining buttons with `xr_button.gd` nodes, add the depth node under the camera and `depth_switch.gd`, and update the controller hint labels. The controller models need a lower render priority than the depth node so they are not occluded.
 
@@ -246,7 +280,9 @@ None of these are in the first version. Each can be added later without restruct
 - Room Lab's own notes say live depth under the Mobile renderer was never checked on a headset.
 - Tracked hands emit no button actions at all on current Quest software, so nothing under `Controls` can fire by accident from a hand.
 - The pointer's laser sits on the right-hand tracker, so it may show on a tracked hand even though hands cannot click it. If so, it gets hidden while hands are tracked.
-- Whether the Vendors plugin reports an anchor as untracked only on deliberate removal or also when a session ends decides how `anchor_persistence.gd` treats that signal. This is checked in step 4 before relying on it.
+- A tracked hand cannot click the pointer, but the ray still runs with the laser hidden, so a token may show its highlight ring when a hand happens to point at it.
+- The right trigger places an anchor whenever the pointer is on a surface. Until step 5 adds the edit mode there is no way to switch that off.
+- A saved anchor that never loads again stays in the record and is warned about at every start. Nothing removes such a record yet.
 
 ## Known noise
 

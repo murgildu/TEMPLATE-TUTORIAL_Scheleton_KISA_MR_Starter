@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies the app's log files from a connected Quest into ./logs_from_headset/
-# and lists the sessions they hold.
+# and lists the sessions they hold. Also copies the record of saved anchors.
 #
 # The app writes them to user://logs/ (see Project Settings > Debug > File
 # Logging). On Android that folder is private to the app, so this uses
@@ -28,6 +28,13 @@ fi
 for file in $files; do
 	adb exec-out run-as "$PACKAGE" cat "$file" > "$OUT_DIR/$(basename "$file")"
 done
+
+# The app's record of saved anchors, if it has written one.
+if adb shell run-as "$PACKAGE" ls files/anchors.json > /dev/null 2>&1; then
+	adb exec-out run-as "$PACKAGE" cat files/anchors.json > "$OUT_DIR/anchors.json"
+	echo "Copied the anchor record to $OUT_DIR/anchors.json"
+	echo
+fi
 
 # Prints when the session in a log file began, read from its "started" entry.
 session_start() {

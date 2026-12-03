@@ -1,11 +1,14 @@
 extends SceneTree
 ## Desktop smoke test: runs the main stage without a headset and checks the
 ## behaviour that does not need one: physics, the start area, the pinch-to-grab
-## adapter, the passthrough switch, the room blueprints, the controls and the
-## log.
+## adapter, the passthrough switch, the room blueprints, the controls, the
+## anchor token, placer and record, and the log.
 ##
-## The headset's room scan is replaced by a stand-in entity that answers the
-## same calls as an OpenXRFbSpatialEntity.
+## The headset's room scan and its anchors are replaced by stand-in entities
+## that answer the same calls as an OpenXRFbSpatialEntity. Asking the real
+## Spatial Anchor Manager for an anchor fails on a computer; the test checks
+## that the failure is reported, and the engine prints OpenXR errors while it
+## does. Those are expected.
 ##
 ## Usage: godot --headless --xr-mode off --fixed-fps 60 --path . -s tools/smoke_test.gd
 
@@ -49,6 +52,18 @@ class FakeEntity:
 		return arrays
 
 
+## Stands in for the OpenXRFbSpatialEntity of a spatial anchor.
+class FakeAnchorEntity:
+	extends RefCounted
+
+	var uuid: StringName
+	var custom_data: Dictionary
+
+	func _init(p_uuid: StringName, p_custom_data: Dictionary) -> void:
+		uuid = p_uuid
+		custom_data = p_custom_data
+
+
 func _check(what: String, ok: bool, detail: Variant = "") -> void:
 	print(("  ok    " if ok else "  FAIL  ") + what + ("" if ok else "  -> " + str(detail)))
 	if not ok:
@@ -73,6 +88,8 @@ func _initialize() -> void:
 	await _test_room_surfaces(stage)
 	await _test_room_mesh_and_controls(stage)
 	await _test_scene_capture(stage)
+	await _test_anchor_token_and_placer(stage)
+	await _test_anchor_persistence(stage)
 	await _test_log(stage)
 
 	print("SMOKE RESULT: %d failure(s)" % _failures)
@@ -251,6 +268,194 @@ func _test_scene_capture(stage: Node3D) -> void:
 			"\n".join(log_node.recent(3)).contains("cancelled or failed"))
 
 
+func _test_anchor_token_and_placer(stage: Node3D) -> void:
+	var log_node := root.get_node("Log")
+	var rig: XROrigin3D = stage.get_node("XRRig")
+	var manager := rig.get_node("AnchorManager")
+	var right_pointer: XRController3D = rig.get_node("RightPointer")
+	var pointer: Node3D = right_pointer.get_node("FunctionPointer")
+	var ray: RayCast3D = pointer.get_node("RayCast")
+	var placer_script: GDScript = load("res://scripts/anchor_placer.gd")
+	var token_scene: PackedScene = load("res://blueprints/anchors/anchor_token.tscn")
+
+	_check("anchor manager is a child of the XR origin and uses the token blueprint",
+			manager.get_parent() == rig and manager.scene == token_scene)
+	_check("pointer follows the right hand's aim pose and can hit areas",
+			right_pointer.tracker == &"right_hand" and right_pointer.pose == &"aim" and ray.collide_with_areas)
+	_check("pointer is hidden while no controller is tracked", not pointer.is_visible_in_tree())
+
+	var facing_ok := true
+	for normal: Vector3 in [Vector3.UP, Vector3.DOWN, Vector3.RIGHT, Vector3.BACK,
+			Vector3(1, 1, 0).normalized(), Vector3(0.2, -0.9, 0.4).normalized()]:
+		var basis: Basis = placer_script.basis_facing(normal)
+		if not (basis.z.is_equal_approx(normal) and basis.is_equal_approx(basis.orthonormalized())
+				and is_equal_approx(basis.determinant(), 1.0)):
+			facing_ok = false
+	_check("placer: a token's Z axis points away from the surface, whichever way it faces", facing_ok)
+
+	# What the plugin does for every anchor, done by hand: a tracker and an
+	# XRAnchor3D named after the anchor's id, with the token scene under it.
+	var id := &"0123456789abcdef0123456789abcdef"
+	var anchor_tracker := XRPositionalTracker.new()
+	anchor_tracker.type = XRServer.TRACKER_ANCHOR
+	anchor_tracker.name = id
+	XRServer.add_tracker(anchor_tracker)
+	var anchor := XRAnchor3D.new()
+	anchor.name = id
+	anchor.tracker = id
+	rig.add_child(anchor)
+	var token: Area3D = token_scene.instantiate()
+	anchor.add_child(token)
+	token.setup_scene(FakeAnchorEntity.new(id, {"color": "#ff8000"}))
+	await _frames(3)
+
+	var orb_material: StandardMaterial3D = token.get_node("Orb").get_surface_override_material(0)
+	var shape: CollisionShape3D = token.get_node("CollisionShape3D")
+	_check("token: takes the colour saved with its anchor",
+			orb_material.albedo_color.is_equal_approx(Color("#ff8000")), orb_material.albedo_color)
+	_check("token: shows the start of the anchor's id", token.get_node("Label").text == "012345")
+	_check("token: is on the pointable layer only and in the token group",
+			token.collision_layer == 1 << 20 and token.is_in_group(&"anchor_tokens"))
+	_check("token: hidden and out of the pointer's way until the headset has located it",
+			not token.visible and shape.disabled, [token.visible, shape.disabled])
+
+	var other_token: Area3D = token_scene.instantiate()
+	stage.add_child(other_token)
+	var other_material: StandardMaterial3D = other_token.get_node("Orb").get_surface_override_material(0)
+	_check("token: colouring one leaves the others alone",
+			other_material != orb_material and not other_material.albedo_color.is_equal_approx(Color("#ff8000")))
+	other_token.free()
+
+	# The headset locates the anchor.
+	anchor_tracker.set_pose(&"default", Transform3D(Basis(), Vector3(1.5, 1.0, -1.0)),
+			Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	await _frames(3)
+	_check("token: appears where the headset located the anchor, and can be pointed at",
+			token.visible and not shape.disabled and token.global_position.is_equal_approx(Vector3(1.5, 1.0, -1.0)),
+			[token.visible, shape.disabled, token.global_position])
+
+	# Aim the real XR Tools pointer at the token and let it find it.
+	right_pointer.global_transform = Transform3D(Basis(), Vector3(1.5, 1.0, 0.0))
+	await _frames(4)
+	_check("pointer: its ray hits the token", ray.is_colliding() and ray.get_collider() == token, ray.get_collider())
+	_check("token: highlighted while pointed at", token.get_node("Highlight").visible)
+
+	# A right controller that exists only in this test, to press its buttons.
+	var tracker := XRControllerTracker.new()
+	tracker.name = &"right_hand"
+	XRServer.add_tracker(tracker)
+	await _frames(2)
+
+	tracker.set_input(&"trigger_click", true)
+	tracker.set_input(&"trigger_click", false)
+	await _frames(2)
+	_check("placer: a press on a token asks for its removal, and refuses a token that is not the manager's",
+			"\n".join(log_node.recent(5)).contains("is not an anchor of this manager"))
+
+	right_pointer.global_transform = Transform3D(Basis(), Vector3(-1.5, 1.0, 5.0))
+	await _frames(4)
+	_check("token: highlight goes when the pointer leaves", not token.get_node("Highlight").visible)
+
+	anchor_tracker.invalidate_pose(&"default")
+	await _frames(3)
+	_check("token: steps aside again when the headset loses the anchor",
+			not token.visible and shape.disabled, [token.visible, shape.disabled])
+
+	# A wall for the pointer to hit, then a press on it.
+	var wall_anchor := Node3D.new()
+	stage.add_child(wall_anchor)
+	wall_anchor.position = Vector3(-1.5, 1.0, -1.0)
+	var wall: StaticBody3D = load("res://blueprints/room/surface_wall.tscn").instantiate()
+	wall_anchor.add_child(wall)
+	wall.setup_scene(FakeEntity.new(PackedStringArray(["wall_face"])))
+	right_pointer.global_transform = Transform3D(Basis(), Vector3(-1.5, 1.0, 0.0))
+	await _frames(4)
+	_check("pointer: its ray hits a room surface",
+			ray.is_colliding() and ray.get_collider() == wall and ray.get_collision_normal().is_equal_approx(Vector3.BACK),
+			[ray.get_collider(), ray.get_collision_normal()])
+
+	print("(expected on a computer: OpenXR errors while the anchor requests below fail)")
+	tracker.set_input(&"trigger_click", true)
+	tracker.set_input(&"trigger_click", false)
+	await _frames(3)
+	var recent := "\n".join(log_node.recent(6))
+	_check("placer: a press on a surface asks for an anchor just in front of it",
+			recent.contains("Asking the headset for an anchor") and recent.contains(", -0.988)"), recent)
+	_check("a refused anchor is reported", recent.contains("The headset could not create the anchor"), recent)
+
+	tracker.set_input(&"ax_button", true)
+	tracker.set_input(&"ax_button", false)
+	await _frames(3)
+	recent = "\n".join(log_node.recent(4))
+	_check("right A asks for an anchor at the pointer",
+			recent.contains("Asking the headset for an anchor") and recent.contains("(-1.5, 1.0, 0.0)"), recent)
+
+	XRServer.remove_tracker(tracker)
+	XRServer.remove_tracker(anchor_tracker)
+	right_pointer.transform = Transform3D(Basis(), Vector3(0.3, 1.1, -0.35))
+	anchor.queue_free()
+	wall_anchor.queue_free()
+	await _frames(3)
+
+
+func _new_persistence(stage: Node3D, path: String) -> Node:
+	var persistence := Node.new()
+	persistence.set_script(load("res://scripts/anchor_persistence.gd"))
+	persistence.anchor_manager = stage.get_node("XRRig/AnchorManager")
+	persistence.file_path = path
+	stage.add_child(persistence)
+	return persistence
+
+
+func _test_anchor_persistence(stage: Node3D) -> void:
+	var log_node := root.get_node("Log")
+	var path := "user://smoke_test_anchors.json"
+	var id := &"0123456789abcdef0123456789abcdef"
+	var loaded_id := &"fedcba9876543210fedcba9876543210"
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+
+	var first := _new_persistence(stage, path)
+	_check("record: empty when there is no file", first.saved_count() == 0)
+
+	first._on_anchor_tracked(null, FakeAnchorEntity.new(id, {"color": "#ff8000"}), true)
+	var written: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	_check("record: a new anchor is written to the file with its data",
+			written is Dictionary and written.get(String(id), {}).get("color") == "#ff8000", written)
+
+	first._on_anchor_tracked(null, FakeAnchorEntity.new(loaded_id, {}), false)
+	_check("record: an anchor that was only loaded adds nothing", first.saved_count() == 1)
+	first.free()
+
+	# The next run of the app.
+	var second := _new_persistence(stage, path)
+	_check("record: read back on the next start", second.saved_count() == 1)
+
+	second.load_saved()
+	await _frames(3)
+	var recent := "\n".join(log_node.recent(8))
+	_check("record: saved anchors are asked for", recent.contains("Loading saved anchors"), recent)
+	_check("record: an anchor that cannot be loaded keeps its record",
+			recent.contains("could not be loaded. Its record is kept") and second.saved_count() == 1, recent)
+	_check("record: one summary once every anchor is answered for",
+			recent.contains('Saved anchors loaded {"in_room":0,"saved":1}'), recent)
+
+	second._on_anchor_untracked(null, FakeAnchorEntity.new(id, {}))
+	written = JSON.parse_string(FileAccess.get_file_as_string(path))
+	_check("record: a removed anchor leaves the file", written is Dictionary and written.is_empty(), written)
+	second.free()
+
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("this is not JSON")
+	file.close()
+	print("(expected: an error about an unreadable anchor record)")
+	var third := _new_persistence(stage, path)
+	_check("record: an unreadable file is reported and treated as empty",
+			third.saved_count() == 0 and "\n".join(log_node.recent(2)).contains("cannot be read"))
+	third.free()
+	DirAccess.remove_absolute(path)
+
+
 func _test_log(stage: Node3D) -> void:
 	var log_node := root.get_node("Log")
 	var panel_text: String = stage.get_node("StartArea/LogPanel/Text").text
@@ -266,7 +471,7 @@ func _test_log(stage: Node3D) -> void:
 			"Placed in front of the user", "ScanRoom: menu_button on left_hand"]:
 		_check("log has: " + expected, everything.contains(expected))
 
-	_check("log panel shows what happened", panel_text.contains("Room loaded: 3 pieces"), panel_text)
+	_check("log panel shows what happened", panel_text.contains("Anchor 012345 removed"), panel_text)
 	_check("log panel leaves out the button stream", not panel_text.contains("Pressed select_button"))
 	_check("the button stream is still available on request",
 			"\n".join(log_node.recent(500, 0)).contains("Pressed select_button"))
@@ -290,10 +495,13 @@ func _test_log(stage: Node3D) -> void:
 
 	_check("log panel: rolling part has moved on", not text.text.contains("Room loaded"))
 	_check("log panel: pinned part keeps the whole room entry",
-			pinned.text.contains("Room loaded: 192 pieces") and pinned.text.ends_with('"window_frame":12}'),
+			pinned.text.contains("Room loaded: 192 pieces") and pinned.text.contains('"window_frame":12}'),
 			pinned.text)
 	_check("log panel: the latest entry per tag is what is pinned",
 			log_node.latest("room").contains("192 pieces") and log_node.latest("no_such_tag") == "")
+	_check("log panel: the anchors entry is pinned under the room entry",
+			pinned.text.contains("[anchors]") and pinned.text.find("[room]") < pinned.text.find("[anchors]"),
+			pinned.text)
 
 	# Label sizes are known without drawing anything, so the layout can be checked here.
 	var slate: Vector2 = panel.get_node("Slate").mesh.size

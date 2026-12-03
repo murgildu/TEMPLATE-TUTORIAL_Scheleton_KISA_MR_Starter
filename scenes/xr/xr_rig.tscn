@@ -61,7 +61,9 @@ render_model_type = 1
 [node name="Hints" type="Label3D" parent="RightControllerVisuals"]
 transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1, 0, -1, -4.37114e-08, 0, -0.124379, -0.185838)
 pixel_size = 0.001
-text = "[Grip] Pick up"
+text = "[Trigger] Place or remove anchor
+[A] Anchor at hand
+[Grip] Pick up"
 
 [node name="LeftHand" type="XRNode3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 1, -0.5)
