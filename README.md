@@ -188,7 +188,7 @@ MRRoom                       Node3D
 | `DepthVisibility` | The same for the group `depth_occlusion`, which holds the depth node of the rig. Depth occlusion starts off. |
 | `Controls` | The button mapping. Each child turns one button of one hand into a `pressed` signal, and that signal is connected to a method in the Node dock. |
 | `FallbackFloor` | An invisible, infinite floor at `y = 0`, so dropped objects land somewhere even where the room scan has gaps. |
-| `StartArea` | Whatever should appear in front of the user. Its children are laid out in the editor as if the node's origin were the floor under the user's feet and -Z the direction they face. When the app gains focus, `place()` moves the node under the user's head and puts every child back at its authored spot. Physics bodies are held still there until something moves them. |
+| `StartArea` | Whatever should appear in front of the user. Its children are laid out in the editor as if the node's origin were the floor under the user's feet and -Z the direction they face. When the app gains focus, `place()` moves the node under the user's head and puts every child back at its authored spot. Physics bodies are held still there until something moves them. If the real room has no space for that layout, a child that would end up behind a wall or a cupboard is brought closer until it is in front of it. |
 | `SessionLog` | Writes the XR session's life cycle to the log. |
 
 The wiring between nodes is done with signal connections that you can see in the editor's Node dock:
@@ -196,6 +196,7 @@ The wiring between nodes is done with signal connections that you can see in the
 | Signal | Connected to | Effect |
 |---|---|---|
 | `StartXR.xr_started` | `StartArea.place()` | The ball, the cube and the panels appear in front of you. |
+| `SceneCapture.room_loaded` | `StartArea.keep_clear()` | Once the room is known, anything that was placed behind a wall is brought in front of it. |
 | `Controls/ScanRoom.pressed` | `SceneCapture.rescan()` | The left Menu button starts a room scan. |
 | `Controls/ToggleRoomMesh.pressed` | `RoomMeshVisibility.toggle()` | The left trigger shows or hides the wireframe. |
 | `Controls/ToggleOverlays.pressed` | `RoomOverlayVisibility.toggle()` | The left X button shows or hides the room overlays. |
@@ -273,6 +274,16 @@ The properties set on the panel:
 
 `help_content.tscn` has no script. It is a `PanelContainer` holding a `TabContainer` with two `RichTextLabel` pages, and the tabs work because the pointer's clicks arrive as mouse clicks.
 
+### Why the start area minds the walls
+
+In mixed reality you can place a virtual object where a real wall is, and without depth occlusion it is simply drawn over the wall, as if you could see through it. The pointer cannot follow. Its ray stops at the first thing it hits, and the wall of the room scan is in the way, so a panel behind a wall can be seen but not clicked.
+
+`StartArea` therefore checks every child it places. It casts a ray from your head to the child, against physics layers 1 and 21, where the pieces of the room are. If the ray hits something before it has passed the child by 25 centimetres, the child is moved towards you along the same line, at the same height, until it is that far in front of the hit. A child with free space behind it stays where it was authored.
+
+The room can load after the start area has been placed, so the check runs a second time when `SceneCapture` emits `room_loaded`. That second pass moves only what is behind something. It leaves a ball or a cube alone once you have picked it up or dropped it.
+
+Only the centre of each child is measured. The 25 centimetres are there to cover half the width of a panel.
+
 ### The scripts
 
 | Script | Attached to | Job |
@@ -283,7 +294,7 @@ The properties set on the panel:
 | `select_button_pickup.gd` | Both `FunctionPickup` nodes | Lets a pinch grab on runtimes that report hands as a simple controller. See [Hands and controllers](#7-hands-and-controllers). |
 | `controller_visuals.gd` | Both `…ControllerVisuals` nodes, and `RightPointer` | Hides its node, and so the controller model, the hints or the pointer's laser, while a tracked hand, not a controller, drives the tracker. |
 | `passthrough_switch.gd` | `PassthroughSwitch` | Passthrough on or off. |
-| `start_area.gd` | `StartArea` | Brings its children in front of the user. |
+| `start_area.gd` | `StartArea` | Brings its children in front of the user, and keeps them in front of the real room. |
 | `scene_capture.gd` | `SceneCapture` | The room scan: missing, requested, finished, cancelled, not permitted. |
 | `room_surface.gd` | `blueprints/room/room_surface.tscn` and its variants | Builds one piece of the room from an entity of the scan. |
 | `room_mesh.gd` | `blueprints/room/room_mesh.tscn` | Builds the wireframe of the captured room mesh. |
@@ -442,7 +453,7 @@ The materials are in `assets/materials/`. They all use `assets/shaders/room_grid
 | You cancel the scan | Nothing changes. |
 | The app may not read spatial data | `SceneCapture` asks for the permission and loads the room once it is granted. |
 
-Entities arrive one by one, and the headset does not say when the last one has come. `SceneCapture` waits for half a second of silence and then writes one summary to the log, for example `Room loaded: 9 pieces {"floor":1,"wall_face":4,"table":1,…}`. The log panel keeps that entry on its bottom line until the room changes.
+Entities arrive one by one, and the headset does not say when the last one has come. `SceneCapture` waits for half a second of silence and then writes one summary to the log, for example `Room loaded: 9 pieces {"floor":1,"wall_face":4,"table":1,…}`. The log panel keeps that entry on its bottom line until the room changes. `SceneCapture` then emits `room_loaded`, for nodes that need the room to be there.
 
 ## 9. Anchors
 
@@ -706,7 +717,7 @@ grep -v ' DEBUG ' logs_from_headset/mr_starter.log
 | `[anchors] Anchor 3FA2C1 removed {…}` | An anchor was removed from the headset and from the record. |
 | `[anchors] Saved anchors loaded {"in_room":3,"saved":3}` | The headset has answered for every saved anchor. If `in_room` is lower than `saved`, some could not be loaded; a warning names each. |
 | `[controls] ScanRoom: menu_button on left_hand` | A mapped button was pressed. Written at level *Debug*, so it is in the files but not on the panel. |
-| `[start_area] Placed in front of the user` | The ball, the cube and the panels were brought to you. |
+| `[start_area] Placed in front of the user {…,"brought_closer":["LogPanel"]}` | The ball, the cube and the panels were brought to you. `brought_closer` lists what had to be moved in front of a wall. |
 
 ### Common problems
 
@@ -721,6 +732,8 @@ grep -v ' DEBUG ' logs_from_headset/mr_starter.log
 | The trigger places nothing | The pointer only reacts to room surfaces and tokens. Without a room scan there is nothing to point at: scan the room, or use the A button. If the log warns that the headset could not create the anchor, check `extensions/meta/anchor_api` in the project settings. |
 | An anchor is in the record but its token does not show | The headset has not recognised the place yet. Look around the spot where you left it, in good light. A warning that it could not be loaded means the headset no longer has it. |
 | The ball is not where you are | Open and close the system menu. Regaining focus places the start area again. |
+| A panel is uncomfortably close | You are standing near a wall or a cupboard, and the panel was brought in front of it. Step back, then open and close the system menu. |
+| The laser does not reach a panel | Something of the room scan is between you and the panel. The pointer stops at the first thing it hits. Move so that you see the panel freely, or open and close the system menu to place everything again. |
 | No controller models | Check `extensions/meta/render_model` in the project settings and `meta_xr_features/render_model` in the export preset. |
 | The B button changes nothing | Look for a `[depth]` entry. A warning that the headset cannot measure depth is normal on a Quest 2. |
 | With depth occlusion on, grids and tokens flicker or vanish | They lie exactly on real surfaces, and the depth measurement is coarse. Hide them with X, or switch depth off while you edit. |

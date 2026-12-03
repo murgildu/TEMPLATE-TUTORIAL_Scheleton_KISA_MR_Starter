@@ -177,6 +177,7 @@ pinned_tags = PackedStringArray("room", "anchors")
 [connection signal="pressed" from="Controls/ToggleRoomMesh" to="RoomMeshVisibility" method="toggle"]
 [connection signal="visibility_changed" from="RoomOverlayVisibility" to="XRRig/AnchorManager" method="set_visible"]
 [connection signal="visibility_changed" from="RoomOverlayVisibility" to="XRRig/RightPointer/FunctionPointer" method="set_enabled"]
+[connection signal="room_loaded" from="SceneCapture" to="StartArea" method="keep_clear"]
 [connection signal="xr_failed_to_initialize" from="StartXR" to="StartArea" method="place"]
 [connection signal="xr_started" from="StartXR" to="AnchorPersistence" method="load_saved"]
 [connection signal="xr_started" from="StartXR" to="StartArea" method="place"]

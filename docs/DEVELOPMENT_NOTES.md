@@ -17,6 +17,8 @@ Last updated 2026-12-03.
 
 All six steps are merged into `main`. The first version is complete. What comes next is in "Deferred".
 
+One fix that followed the last test is on the branch `fix-panels-behind-walls` and waits for its headset check.
+
 ### Headset result for steps 1 and 2
 
 Tested by hand on a Quest 3 on 2026-12-03.
@@ -177,6 +179,26 @@ Not exercised in this test:
 - **Depth occlusion with tracked hands.** The B button was not pressed in these sessions. Depth occlusion itself passed in the step 5 test, with controllers.
 - **A cancelled room scan.** Both scans reported success, the first after 3 seconds. The path for a failed or cancelled scan has only run in the desktop test.
 
+### Reported after the step 6 test: a panel behind a wall cannot be clicked
+
+The tester could not reach the `Hands` tab of the help panel. The panel stood further away than the real wall, and the laser ended at the wall.
+
+Cause: the start area put its children at fixed distances, 1.2 and 1.4 metres for the panels, whatever the room looked like. The pointer stops at the first collider it meets, and every piece of the room scan is one. Without depth occlusion the panel is still drawn, through the wall.
+
+Fix, on the branch `fix-panels-behind-walls`:
+
+- `start_area.gd` casts a ray from the head to each child against layers 1 and 21. A child that is behind a hit, or less than `clearance` (0.25 m) in front of one, is moved towards the user along the same line and at the same height, but not closer than `closest` (0.35 m).
+- `scene_capture.gd` emits `room_loaded` after its summary. In the stage that signal calls `StartArea.keep_clear()`, which repeats the check without placing anything again, and skips bodies that are no longer hovering. This covers a room that loads after the first placement.
+- Smoke test: a simulated wall one metre ahead, before and after the placement.
+
+Headset check for this fix:
+
+1. Stand about a metre from a wall, facing it, and start the app. Both panels are in front of the wall and the laser reaches the tabs of the help panel.
+2. The log panel's rolling part shows `Placed in front of the user` with `brought_closer`.
+3. In the middle of the room, the panels are where they were before.
+
+Known limit: only the centre of each child is tested. A panel next to a wall that runs at a steep angle can still have an edge inside it.
+
 ## Working rules
 
 - One branch per build step or pair of steps. It is merged into `main` after its headset check passes.
@@ -249,6 +271,7 @@ Notes on these:
 - Hand removal is switched on with depth, so the hand meshes are not hidden by the real hands under them. Controller models get render priority -100 instead, below the depth node's -50.
 - The help panel is on physics layer 23 only. XR Tools' default for a 2D panel also includes layers 1 and 21, which would make the ball bounce off it and let a trigger press place an anchor on it. `AnchorPlacer` now acts on layer 21 only.
 - The help page has two tabs so that the pointer has something to click without any script. Buttons that drive the stage were left out: the page is instanced at run time, so their signals could not be wired in the editor.
+- The start area minds the room: see "Reported after the step 6 test". This replaces the earlier note that props do not need the room to exist. They do not, but panels that are operated with the pointer do.
 - The hole-punch occluder of the workshop project is not in step 3. It has only ever run on the Compatibility renderer, and a wrong result would cover the room in opaque surfaces. It is listed under "Deferred" as the way to get occlusion on a Quest 2, which has no depth sensor.
 
 ## What the Vendors plugin does with anchors

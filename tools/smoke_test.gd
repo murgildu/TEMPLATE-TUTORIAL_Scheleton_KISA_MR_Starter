@@ -89,6 +89,7 @@ func _initialize() -> void:
 	await _test_room_surfaces(stage)
 	await _test_room_mesh_and_controls(stage)
 	await _test_scene_capture(stage)
+	await _test_start_area_and_walls(stage)
 	await _test_anchor_token_and_placer(stage)
 	await _test_anchor_persistence(stage)
 	await _test_view_toggles(stage)
@@ -269,6 +270,91 @@ func _test_scene_capture(stage: Node3D) -> void:
 	capture._on_scene_capture_completed(false)
 	_check("a cancelled scan keeps the room",
 			"\n".join(log_node.recent(3)).contains("cancelled or failed"))
+
+
+func _test_start_area_and_walls(stage: Node3D) -> void:
+	var log_node := root.get_node("Log")
+	var area: Node3D = stage.get_node("StartArea")
+	var log_panel: Node3D = area.get_node("LogPanel")
+	var help_panel: Node3D = area.get_node("HelpPanel")
+	var ball: Node3D = area.get_node("Ball")
+	var log_spot := log_panel.position
+	var help_spot := help_panel.position
+
+	# A piece of wall one metre ahead of the user. The log panel belongs 1.4 m
+	# ahead, so it would end up behind it. The help panel is off to the side.
+	var wall_anchor := Node3D.new()
+	stage.add_child(wall_anchor)
+	wall_anchor.position = Vector3(-0.1, 1.3, -1.0)
+	var wall: StaticBody3D = load("res://blueprints/room/surface_wall.tscn").instantiate()
+	wall_anchor.add_child(wall)
+	wall.setup_scene(FakeEntity.new(PackedStringArray(["wall_face"])))
+	await _frames(3)
+
+	area.place()
+	await _frames(45)
+	var eye := Vector3(0.0, 1.6, 0.0)
+	_check("start area: a panel that would be behind a wall is brought in front of it",
+			log_panel.global_position.z > wall_anchor.position.z + 0.2, log_panel.global_position)
+	_check("start area: it keeps its height and its direction from the user",
+			is_equal_approx(log_panel.global_position.y, log_spot.y)
+			and Vector2(log_panel.global_position.x, log_panel.global_position.z).normalized().is_equal_approx(
+					Vector2(log_spot.x, log_spot.z).normalized()),
+			log_panel.global_position)
+	_check("start area: it is not brought closer than needed",
+			eye.distance_to(log_panel.global_position) > 0.6, eye.distance_to(log_panel.global_position))
+	_check("start area: what has free space stays where it was authored",
+			help_panel.position.is_equal_approx(help_spot) and ball.position.is_equal_approx(BALL_SPOT),
+			[help_panel.position, ball.position])
+	_check("start area: the log says what was moved",
+			"\n".join(log_node.recent(3)).contains('"brought_closer":["LogPanel"]'), "\n".join(log_node.recent(3)))
+
+	wall_anchor.queue_free()
+	await _frames(3)
+	area.place()
+	await _frames(45)
+	_check("start area: without the wall the panel is back at its authored spot",
+			log_panel.position.is_equal_approx(log_spot), log_panel.position)
+
+	# The room can arrive after the placement. Its arrival moves only what is
+	# then behind it: not the rest, and not a ball that was already dropped.
+	var cube: RigidBody3D = area.get_node("Cube")
+	var cube_spot := cube.global_position
+	ball.freeze = false
+	await _frames(90)
+	var ball_rest: Vector3 = ball.global_position
+	var placements: int = "\n".join(log_node.recent(500)).count("Placed in front of the user")
+
+	var late_anchor := Node3D.new()
+	stage.add_child(late_anchor)
+	late_anchor.position = Vector3(-0.1, 1.3, -1.0)
+	var late_wall: StaticBody3D = load("res://blueprints/room/surface_wall.tscn").instantiate()
+	late_anchor.add_child(late_wall)
+	late_wall.setup_scene(FakeEntity.new(PackedStringArray(["wall_face"])))
+	var low_anchor := Node3D.new()
+	stage.add_child(low_anchor)
+	low_anchor.position = Vector3(0.06, 0.9, -0.2)
+	var low_wall: StaticBody3D = load("res://blueprints/room/surface_wall.tscn").instantiate()
+	low_anchor.add_child(low_wall)
+	low_wall.setup_scene(FakeEntity.new(PackedStringArray(["wall_face"])))
+	await _frames(3)
+
+	stage.get_node("SceneCapture").room_loaded.emit()
+	await _frames(10)
+	_check("start area: a room that arrives late still gets the panel in front of it",
+			log_panel.global_position.z > late_anchor.position.z + 0.2, log_panel.global_position)
+	_check("start area: nothing else is placed again",
+			"\n".join(log_node.recent(500)).count("Placed in front of the user") == placements
+			and cube.global_position.is_equal_approx(cube_spot) and help_panel.position.is_equal_approx(help_spot))
+	_check("start area: a ball that was dropped is left where it lies, even behind a wall",
+			ball.global_position.distance_to(ball_rest) < 0.01 and ball_rest.y < low_anchor.position.y,
+			[ball_rest, ball.global_position])
+
+	late_anchor.queue_free()
+	low_anchor.queue_free()
+	await _frames(3)
+	area.place()
+	await _frames(45)
 
 
 func _test_anchor_token_and_placer(stage: Node3D) -> void:
