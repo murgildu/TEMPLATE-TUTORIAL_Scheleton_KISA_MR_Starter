@@ -10,12 +10,12 @@ Last updated 2026-12-03.
 |---|---|---|
 | 1 | Skeleton: passthrough, Mobile renderer, logging, Quest export | Done. Passed on a Quest 3 on 2026-12-03. |
 | 2 | Input rig: controllers and tracked hands, both able to pick up a ball | Done. Passed on a Quest 3 on 2026-12-03. |
-| 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Built and checked on desktop. Waiting for the headset check. |
+| 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Done. Passed on a Quest 3 on 2026-12-03. |
 | 4 | Anchors: persistent spatial anchors placed with a pointer | Not started |
 | 5 | Toggles for passthrough, edit mode, wireframe and depth occlusion | Not started |
 | 6 | Finish: help panel, second prop | Not started |
 
-Steps 1 and 2 are merged into `main`. Step 3 is on the branch `step-3-room`.
+Steps 1 to 3 are merged into `main`.
 
 ### Headset result for steps 1 and 2
 
@@ -55,15 +55,26 @@ Consequences:
 - The adapter could be removed. It is kept because headsets on older software may still need it, and because it costs 16 lines.
 - The log panel filled up with button and tracking entries. Those are now logged at debug level and the panel shows info and above.
 
-### Headset check for step 3
+### Headset result for step 3
 
-1. Grids and labels appear on the floor, walls and furniture, and line up with them.
-2. The panel shows a `Room loaded: N pieces {…}` entry with sensible labels.
-3. Put the controllers down, pick the ball up by hand and drop it on a real table. It should rest on the table. This is the first milestone.
-4. Left trigger shows the room mesh as a wireframe, and again hides it.
-5. Left Menu opens Space Setup. After a completed scan the room is rebuilt; after a cancelled one nothing changes.
-6. The log panel stays readable now that the button stream is off it.
-7. Frame rate still feels smooth with the overlays on.
+Tested by hand on a Quest 3 on 2026-12-03. The tester reported everything as working, with one exception: the `Room loaded` entry could not be found.
+
+What the log file of that session showed:
+
+| Question | Answer |
+|---|---|
+| Room at launch | `Room loaded: 14 pieces`: 1 ceiling, 1 floor, 4 wall faces, 2 door frames, 2 tables, 3 storage, 1 global mesh. Loaded 1.3 seconds after the app started. |
+| Wireframe toggle | The left trigger switched the room mesh 40 times. |
+| Rescan | The left Menu button opened Space Setup. The app lost focus for 59 seconds, then logged `Room scan finished` and rebuilt the room. |
+| Room after the rescan | `Room loaded: 19 pieces`, now also 1 window frame, 1 screen and 2 wall art. Screen and wall art have no blueprint of their own and use the default one. |
+| Pickups | 44 with controllers and 29 with tracked hands. |
+| `select_button` with hands | Still never fired. |
+| Errors and warnings | Only the known Jolt warning |
+
+The `Room loaded` entry was written both times. It was hard to find for two reasons:
+
+- On the panel it is one of 12 rolling lines. Every wireframe toggle wrote two entries and every pickup and drop one each, so it was gone a few seconds after it appeared. It was also cut off after 66 characters, before most of the label counts.
+- Among the files, the newest session is always `mr_starter.log`. The file whose name carries the newest time holds the session before it, because the engine names a file when it puts it aside.
 
 ## Working rules
 
