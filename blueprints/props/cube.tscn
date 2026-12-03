@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://addons/godot-xr-tools/objects/pickable.tscn" id="1_pickable"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_cube"]
+friction = 0.9
+bounce = 0.1
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cube"]
+size = Vector3(0.13, 0.13, 0.13)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cube"]
+albedo_color = Color(1, 0.69, 0.502, 1)
+metallic = 0.1
+roughness = 0.55
+
+[sub_resource type="BoxMesh" id="BoxMesh_cube"]
+material = SubResource("StandardMaterial3D_cube")
+size = Vector3(0.13, 0.13, 0.13)
+
+[node name="Cube" instance=ExtResource("1_pickable")]
+mass = 0.3
+physics_material_override = SubResource("PhysicsMaterial_cube")
+continuous_cd = true
+release_mode = 0
+
+[node name="CollisionShape3D" parent="." index="0"]
+shape = SubResource("BoxShape3D_cube")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." index="1"]
+mesh = SubResource("BoxMesh_cube")

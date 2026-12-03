@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn" id="1_viewport_2d_in_3d"]
+[ext_resource type="PackedScene" path="res://scenes/ui/help_content.tscn" id="2_help_content"]
+
+[node name="HelpPanel" instance=ExtResource("1_viewport_2d_in_3d")]
+screen_size = Vector2(0.64, 0.48)
+collision_layer = 4194304
+scene = ExtResource("2_help_content")
+viewport_size = Vector2(640, 480)
+update_mode = 2
+throttle_fps = 15.0
+transparent = 0
+unshaded = true

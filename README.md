@@ -63,11 +63,12 @@ One unit in Godot is one metre in your room. The `XROrigin3D` node is the point 
 - It starts straight into passthrough.
 - It shows controller models while you hold the controllers, and hand meshes while your hands are tracked. You can switch between the two at any time.
 - It loads the headset's scan of your room. Every floor, wall and piece of furniture the headset knows gets a tinted grid and a label, and becomes solid for virtual objects.
-- A ball hovers in front of you. Pick it up with a controller or with your hand, then drop or throw it. It lands on your real floor and furniture.
+- A ball and a cube hover in front of you. Pick one up with a controller or with your hand, then drop or throw it. It lands on your real floor and furniture.
 - The right controller has a pointer. Point at a wall, the floor or a table and press the trigger to leave a small marker there: a **spatial anchor**. Markers stay where you put them and are still there the next time you start the app.
 - Three buttons change what you see: one hides the grids, markers and pointer, so only the ball and your room are left; one switches passthrough off, which leaves the grids as a drawing of your room in the dark; one switches on **depth occlusion**, so real things hide the virtual things behind them.
-- A panel in the room shows the most recent log entries. Its bottom lines always say what room is loaded and how many anchors there are.
-- Each time the app regains focus, for example after you close the system menu or finish a room scan, the ball and the panel return in front of you.
+- A help panel lists the controls. It is an ordinary 2D interface shown in the room: point at one of its tabs and press the trigger to turn the page.
+- A second panel shows the most recent log entries. Its bottom lines always say what room is loaded and how many anchors there are.
+- Each time the app regains focus, for example after you close the system menu or finish a room scan, the ball, the cube and the panels return in front of you.
 
 | Input | Action |
 |---|---|
@@ -79,6 +80,7 @@ One unit in Godot is one metre in your room. The `XROrigin3D` node is the point 
 | Left controller, Y | Passthrough on or off |
 | Right controller, trigger while pointing at a surface | Place an anchor there |
 | Right controller, trigger while pointing at an anchor | Remove that anchor |
+| Right controller, trigger while pointing at the help panel | Click, as with a mouse |
 | Right controller, A | Place an anchor in mid-air, where the controller is |
 | Right controller, B | Depth occlusion on or off. It starts off. |
 
@@ -119,8 +121,8 @@ Without a headset the project still runs from the editor as a flat desktop previ
 |---|---|
 | `stages/` | Playable scenes. `mr_room.tscn` is the main scene and the one to open first. |
 | `scenes/xr/` | `xr_rig.tscn`, the player: head, controllers, hands. |
-| `scenes/ui/` | Panels shown in the room. `log_panel.tscn` so far. |
-| `blueprints/` | Reusable scenes that get instanced, by hand or at run time: `props/` for things you handle, `room/` for the pieces of the real room, `anchors/` for the marker shown at a spatial anchor. |
+| `scenes/ui/` | Panels shown in the room: `log_panel.tscn`, and `help_panel.tscn` with its 2D page `help_content.tscn`. |
+| `blueprints/` | Reusable scenes that get instanced, by hand or at run time: `props/` for things you handle (the ball and the cube), `room/` for the pieces of the real room, `anchors/` for the marker shown at a spatial anchor. |
 | `scripts/` | All GDScript. Each script has one job. |
 | `assets/` | `materials/` and `shaders/` for the room overlays, plus textures and models. |
 | `art_source/blender/` | Editable Blender sources. |
@@ -163,6 +165,8 @@ MRRoom                       Node3D
 │   └── CollisionShape3D                            WorldBoundaryShape3D
 └── StartArea                Node3D                 scripts/start_area.gd
     ├── Ball                 XRToolsPickable        blueprints/props/ball.tscn
+    ├── Cube                 XRToolsPickable        blueprints/props/cube.tscn
+    ├── HelpPanel            XRToolsViewport2DIn3D  scenes/ui/help_panel.tscn
     └── LogPanel             Node3D                 scenes/ui/log_panel.tscn
 ```
 
@@ -191,7 +195,7 @@ The wiring between nodes is done with signal connections that you can see in the
 
 | Signal | Connected to | Effect |
 |---|---|---|
-| `StartXR.xr_started` | `StartArea.place()` | The ball and the panel appear in front of you. |
+| `StartXR.xr_started` | `StartArea.place()` | The ball, the cube and the panels appear in front of you. |
 | `Controls/ScanRoom.pressed` | `SceneCapture.rescan()` | The left Menu button starts a room scan. |
 | `Controls/ToggleRoomMesh.pressed` | `RoomMeshVisibility.toggle()` | The left trigger shows or hides the wireframe. |
 | `Controls/ToggleOverlays.pressed` | `RoomOverlayVisibility.toggle()` | The left X button shows or hides the room overlays. |
@@ -238,9 +242,36 @@ XRRig                          XROrigin3D
 | `XRHandModifier3D` | Godot | Poses that skeleton every frame from the tracked joints of your hand. |
 | `OpenXRMetaEnvironmentDepth` | Vendors plugin, Meta | While visible, lets real things hide virtual things behind them. Hidden at start. See [Passthrough, overlays and depth](#10-passthrough-overlays-and-depth). |
 
-### The ball
+### The ball and the cube
 
 `blueprints/props/ball.tscn` is an inherited scene of the XR Tools `objects/pickable.tscn`. It adds a sphere mesh and a sphere collision shape, a bouncy physics material, and sets **Release Mode** to *Unfrozen* so the ball always falls when you let go.
+
+`blueprints/props/cube.tscn` is made the same way with a box. It hardly bounces and does not roll, which makes it the better object for checking that something stays on a table.
+
+### The help panel
+
+A headset app often needs ordinary 2D interface: a menu, a settings page, a score. You build it as a normal 2D scene with `Control` nodes, and XR Tools shows it in the room.
+
+`scenes/ui/help_panel.tscn` is an inherited scene of the XR Tools `objects/viewport_2d_in_3d.tscn`. That scene has three parts:
+
+| Part | What it does |
+|---|---|
+| A `SubViewport` | Renders the 2D scene into a texture instead of onto the screen. |
+| A quad | Shows that texture in the room. |
+| A `StaticBody3D` | Gives the pointer something to hit, and turns its events into mouse events inside the 2D scene: a trigger press becomes a click at the spot the laser points at. |
+
+The properties set on the panel:
+
+| Property | Value | Why |
+|---|---|---|
+| **Scene** | `scenes/ui/help_content.tscn` | The 2D scene to show. |
+| **Viewport Size** | 640 x 480 | The size of the 2D scene in pixels. |
+| **Screen Size** | 0.64 x 0.48 | The size of the quad in metres. One pixel is one millimetre. |
+| **Collision Layer** | 23 only | The default also includes layers 1 and 21. Without layer 1 the ball passes through the panel, and without layer 21 a trigger press on it places no anchor. |
+| **Update Mode** | Throttled, 15 a second | The page hardly changes, so it does not need redrawing every frame. |
+| **Unshaded** | On | The page is not darkened by the scene's light. |
+
+`help_content.tscn` has no script. It is a `PanelContainer` holding a `TabContainer` with two `RichTextLabel` pages, and the tabs work because the pointer's clicks arrive as mouse clicks.
 
 ### The scripts
 
@@ -273,7 +304,7 @@ Two more autoloads, `XRToolsUserSettings` and `XRToolsRumbleManager`, are regist
 2. The `Log` autoload writes its first entry with the renderer, the device and the Godot version.
 3. The main scene loads. `StartXR` switches the viewport to XR and requests passthrough.
 4. The headset reports that the session has begun. `StartXR` sets the refresh rate and the physics rate. `SceneManager` asks the headset for the saved room scan and creates one scene per entity as they arrive.
-5. The headset gives the app **focus**, which means it is visible and receives input. `StartXR` emits `xr_started`. In response `SessionLog` writes what the headset supports, `PassthroughSwitch` applies passthrough again, `AnchorPersistence` asks the headset for the anchors saved in earlier sessions, and half a second later `StartArea` brings the ball and the log panel in front of you.
+5. The headset gives the app **focus**, which means it is visible and receives input. `StartXR` emits `xr_started`. In response `SessionLog` writes what the headset supports, `PassthroughSwitch` applies passthrough again, `AnchorPersistence` asks the headset for the anchors saved in earlier sessions, and half a second later `StartArea` brings the ball, the cube and the panels in front of you.
 6. From then on the headset updates the camera, the controller nodes, the hand nodes and the room anchors every frame. Your scripts react to their signals.
 7. When you open the system menu, start a room scan or take the headset off, the app loses focus and `StartXR` emits `xr_ended`. When you come back, step 5 runs again.
 
@@ -498,6 +529,8 @@ The settings changed from their defaults are **Collide With Areas**, on because 
 
 The pointer's parent is a third controller node for the right hand, `RightPointer`, which follows the **aim** pose: the pose that points where the controller points. It carries `controller_visuals.gd`, so the laser disappears while a tracked hand drives the tracker. A hand cannot press the trigger, so it cannot place anchors.
 
+The same pointer operates the help panel. `AnchorPlacer` only acts on bodies in physics layer 21, which the panel is not in, so a click on the panel places nothing.
+
 ### The record
 
 `user://anchors.json` maps each anchor's id to the data saved with it:
@@ -599,10 +632,10 @@ The project uses the layer numbers of XR Tools, so its ready-made nodes work wit
 | Layer | Name | Used here for |
 |---|---|---|
 | 1 | Static World | The solid pieces of the room, and `FallbackFloor` |
-| 3 | Pickable Objects | The ball while it is free |
-| 17 | Held Objects | The ball while it is held |
+| 3 | Pickable Objects | The ball and the cube while they are free |
+| 17 | Held Objects | The ball or the cube while it is held |
 | 21 | Pointable Objects | Every piece of the room, solid or not, and every anchor token, so the pointer can hit them |
-| 23 | UI Objects | Reserved for interactive panels |
+| 23 | UI Objects | The help panel |
 
 A pickable object collides with layers 1, 2 and 3, and with held objects and hands (17 and 18). Layer 1 is why the ball lands on the floor and on your table. The pointer looks at layers 21 and 23 only, so its ray passes through the ball.
 
@@ -673,7 +706,7 @@ grep -v ' DEBUG ' logs_from_headset/mr_starter.log
 | `[anchors] Anchor 3FA2C1 removed {…}` | An anchor was removed from the headset and from the record. |
 | `[anchors] Saved anchors loaded {"in_room":3,"saved":3}` | The headset has answered for every saved anchor. If `in_room` is lower than `saved`, some could not be loaded; a warning names each. |
 | `[controls] ScanRoom: menu_button on left_hand` | A mapped button was pressed. Written at level *Debug*, so it is in the files but not on the panel. |
-| `[start_area] Placed in front of the user` | The ball and the panel were brought to you. |
+| `[start_area] Placed in front of the user` | The ball, the cube and the panels were brought to you. |
 
 ### Common problems
 
@@ -742,6 +775,8 @@ What these checks cannot tell you is how the app behaves on a headset. Passthrou
 **Do something with every table.** Write a scene with a `setup_scene(entity)` method and assign it to the `table` slot of the `SceneManager`. The scene is created on each table of the room, already in the right place.
 
 **Attach your own object to an anchor.** Make a scene with a `setup_scene(entity)` method and assign it to **Scene** on the `AnchorManager` node. Whatever you put in the dictionary passed to `create_anchor()` comes back as `entity.custom_data`, also after a restart, so that is where to keep what the object needs to rebuild itself.
+
+**Show your own 2D interface in the room.** Build it as a 2D scene with `Control` nodes. Make a new inherited scene of `addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn`, assign your scene to **Scene**, set **Viewport Size** and **Screen Size**, and reduce **Collision Layer** to layer 23. To react to a button of your interface from the stage, call `connect_scene_signal()` on the panel, or connect inside your 2D scene.
 
 **Show or hide a set of nodes with a button.** Put the nodes in a group. Add a `Node` with `scripts/group_visibility.gd` to the stage and set its **Group**. Then connect a button's `pressed` signal to its `toggle()` method. It also works for nodes that are created later.
 

@@ -24,6 +24,8 @@
 [ext_resource type="PackedScene" path="res://addons/godot-xr-tools/functions/function_pointer.tscn" id="22_function_pointer"]
 [ext_resource type="Script" path="res://scripts/anchor_placer.gd" id="23_anchor_placer"]
 [ext_resource type="Script" path="res://scripts/anchor_persistence.gd" id="24_anchor_persistence"]
+[ext_resource type="PackedScene" path="res://blueprints/props/cube.tscn" id="25_cube"]
+[ext_resource type="PackedScene" path="res://scenes/ui/help_panel.tscn" id="26_help_panel"]
 
 [sub_resource type="Environment" id="Environment_passthrough"]
 background_mode = 1
@@ -154,6 +156,13 @@ script = ExtResource("4_start_area")
 
 [node name="Ball" parent="StartArea" instance=ExtResource("5_ball")]
 position = Vector3(0.12, 1.1, -0.45)
+
+[node name="Cube" parent="StartArea" instance=ExtResource("25_cube")]
+position = Vector3(-0.12, 1.1, -0.45)
+
+[node name="HelpPanel" parent="StartArea" instance=ExtResource("26_help_panel")]
+position = Vector3(0.72, 1.15, -1.2)
+rotation = Vector3(0, -0.541052, 0)
 
 [node name="LogPanel" parent="StartArea" instance=ExtResource("6_log_panel")]
 position = Vector3(-0.2, 1.15, -1.4)

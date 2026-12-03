@@ -13,9 +13,9 @@ Last updated 2026-12-03.
 | 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Done. Passed on a Quest 3 on 2026-12-03. |
 | 4 | Anchors: persistent spatial anchors placed with a pointer | Done. Passed on a Quest 3 on 2026-12-03. |
 | 5 | Toggles for passthrough, room overlays and anchors, and depth occlusion | Done. Passed on a Quest 3 on 2026-12-03. |
-| 6 | Finish: help panel, second prop | Not started |
+| 6 | Finish: help panel, second prop | Built and checked on desktop. Waiting for the headset check, which is the end-to-end test. |
 
-Steps 1 to 5 are merged into `main`.
+Steps 1 to 5 are merged into `main`. Step 6 is on the branch `step-6-finish`.
 
 ### Headset result for steps 1 and 2
 
@@ -154,6 +154,26 @@ Consequences:
 - The six anchors placed on the test headset stay white. Their colour was saved with them.
 - The fix is verified in the exported scene, not yet seen on the headset.
 
+### Headset check for step 6: the end-to-end test
+
+New in this build:
+
+1. A cube hovers next to the ball. Both can be picked up with a controller and with a hand.
+2. A help panel stands to the right of the log panel, readable, with two tabs. Pointing at it shows the laser and a dot. A trigger press on the `Hands` tab turns the page, and places no anchor.
+3. New tokens come in four colours. The six placed in the last test stay white.
+4. The log panel pins two lines at the bottom: the room and the anchors.
+
+Then the whole template, in one go:
+
+5. Pick up the cube by hand and put it on a scanned table. It stays there.
+6. Left X hides the overlays. The cube is still on the table. X again.
+7. Place a token on a wall. Close the app completely and start it again. The token is in the same physical spot, in the same colour.
+8. Remove that token. Restart again. It stays gone.
+9. Left Menu, cancel the scan: nothing changes. Left Menu again, finish the scan: the room is rebuilt and the remaining tokens come back.
+10. Right B, with your hands instead of the controllers: a real object hides the ball, and the hand meshes stay visible.
+
+If all ten pass, the first version is done.
+
 ## Working rules
 
 - One branch per build step or pair of steps. It is merged into `main` after its headset check passes.
@@ -224,6 +244,8 @@ Notes on these:
 - Tokens are hidden through the manager's own `visible` property, which acts on the `XRAnchor3D` nodes. The token's own `visible` stays reserved for "located or not", so the two do not fight.
 - The pointer's laser is set to show only while it hits something. That also hides it when the pointer is switched off.
 - Hand removal is switched on with depth, so the hand meshes are not hidden by the real hands under them. Controller models get render priority -100 instead, below the depth node's -50.
+- The help panel is on physics layer 23 only. XR Tools' default for a 2D panel also includes layers 1 and 21, which would make the ball bounce off it and let a trigger press place an anchor on it. `AnchorPlacer` now acts on layer 21 only.
+- The help page has two tabs so that the pointer has something to click without any script. Buttons that drive the stage were left out: the page is instanced at run time, so their signals could not be wired in the editor.
 - The hole-punch occluder of the workshop project is not in step 3. It has only ever run on the Compatibility renderer, and a wrong result would cover the room in opaque surfaces. It is listed under "Deferred" as the way to get occlusion on a Quest 2, which has no depth sensor.
 
 ## What the Vendors plugin does with anchors
@@ -297,20 +319,15 @@ The overlays, the wireframe and live depth have separate controls. Hiding a tabl
 
 ## Blueprints
 
-`room_surface.tscn` with its seven variants, `room_mesh.tscn` and `anchor_token.tscn` exist. The cube is still to come.
+All planned blueprints exist.
 
 | Scene | Content |
 |---|---|
 | `blueprints/room/room_surface.tscn` | One detected surface: collider, grid overlay, label. Variants (floor, wall, opening, furniture, other) are inherited scenes that differ only in an exported colour and in whether they have a collider. Each variant is assigned to a label slot of the Scene Manager in the Inspector. |
 | `blueprints/room/room_mesh.tscn` | The captured triangle mesh as a wireframe. Visual only. |
 | `blueprints/anchors/anchor_token.tscn` | Room Lab's orb-and-ring token as an `XRToolsInteractableArea`. |
-| `blueprints/props/cube.tscn` | A second pickable. |
-
-## Remaining steps
-
-**6. Finish.** Add the cube as a second pickable and the help panel, and check the README against the finished app.
-
-Headset check: the end-to-end test below.
+| `blueprints/props/cube.tscn` | A second pickable, inherited from the XR Tools pickable like the ball. |
+| `scenes/ui/help_panel.tscn` | An inherited scene of the XR Tools 2D-in-3D viewport, showing `scenes/ui/help_content.tscn`. |
 
 ## Done when
 
@@ -347,6 +364,7 @@ None of these are in the first version. Each can be added later without restruct
 
 ## Known noise
 
-- Importing, exporting and the two tool scripts print a Jolt warning about a custom solver bias. It comes from XR Tools' `pickable.tscn`.
+- Importing, exporting and the tool scripts print a Jolt warning about a custom solver bias. It comes from XR Tools' `pickable.tscn`.
+- `Viewport Texture must be set to use it` is printed when a scene with the XR Tools 2D panel loads, at import and when the app starts. The panel sets the texture a moment later.
 - The export log shows a script-type error, a deprecated `graph_offset` warning and "Viewport Texture must be set" errors. They come from XR Tools' own scenes: `examples/fall_damage.tscn`, `misc/hold_button.tscn`, `objects/viewport_2d_in_3d.tscn` and `objects/virtual_keyboard.tscn`.
 - The manifest declares an optional eye-tracking permission. The Meta export plugin adds it even with the eye-tracking option off.

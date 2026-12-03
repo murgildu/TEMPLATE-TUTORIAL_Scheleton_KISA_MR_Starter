@@ -2,7 +2,8 @@ extends SceneTree
 ## Desktop smoke test: runs the main stage without a headset and checks the
 ## behaviour that does not need one: physics, the start area, the pinch-to-grab
 ## adapter, the passthrough switch, the room blueprints, the controls, the
-## anchor token, placer and record, the view toggles, and the log.
+## anchor token, placer and record, the view toggles, the cube, the help
+## panel, and the log.
 ##
 ## The headset's room scan and its anchors are replaced by stand-in entities
 ## that answer the same calls as an OpenXRFbSpatialEntity. Asking the real
@@ -91,6 +92,7 @@ func _initialize() -> void:
 	await _test_anchor_token_and_placer(stage)
 	await _test_anchor_persistence(stage)
 	await _test_view_toggles(stage)
+	await _test_cube_and_help_panel(stage)
 	await _test_log(stage)
 
 	print("SMOKE RESULT: %d failure(s)" % _failures)
@@ -116,7 +118,7 @@ func _test_start_area_and_pickup(stage: Node3D) -> void:
 
 	# Bring the (untracked) controller node to the hovering, frozen ball and let
 	# the pickup's grab area find it through the physics engine.
-	_check("far away, the grab area sees nothing", pickup._object_in_grab_area.is_empty())
+	_check("far away, the grab area does not see the ball", ball not in pickup._object_in_grab_area)
 	left.global_position = ball.global_position + Vector3(0.1, 0.0, 0.1)
 	await _frames(6)
 	_check("near the frozen ball, the grab area detects it", ball in pickup._object_in_grab_area)
@@ -543,6 +545,58 @@ func _test_view_toggles(stage: Node3D) -> void:
 	XRServer.remove_tracker(left)
 	XRServer.remove_tracker(right)
 	table_anchor.queue_free()
+	await _frames(2)
+
+
+func _test_cube_and_help_panel(stage: Node3D) -> void:
+	var log_node := root.get_node("Log")
+	var cube: RigidBody3D = stage.get_node("StartArea/Cube")
+	var panel: Node3D = stage.get_node("StartArea/HelpPanel")
+	var body: StaticBody3D = panel.get_node("StaticBody3D")
+	var right_pointer: XRController3D = stage.get_node("XRRig/RightPointer")
+	var ray: RayCast3D = right_pointer.get_node("FunctionPointer/RayCast")
+
+	_check("cube: a second pickable, held still in the start area like the ball",
+			cube.has_method("pick_up") and cube.freeze and cube.collision_layer == 4,
+			[cube.freeze, cube.collision_layer])
+
+	var content: Control = panel.get_scene_instance()
+	var tabs := content.get_node("Tabs") as TabContainer if content else null
+	_check("help panel: shows a 2D scene with two pages", tabs != null and tabs.get_tab_count() == 2)
+	_check("help panel: is on the UI layer only, so the ball passes and the pointer hits",
+			body.collision_layer == 1 << 22 and (ray.collision_mask & body.collision_layer) != 0,
+			body.collision_layer)
+	_check("help panel: starts on the controller page", tabs != null and tabs.current_tab == 0)
+	if not tabs:
+		return
+
+	# Where the header of the second tab is, first on the 2D page, then in the room.
+	var header := tabs.get_tab_bar().get_tab_rect(1)
+	var pixel := tabs.get_tab_bar().get_global_rect().position + header.get_center()
+	var on_screen := Vector3(
+			(pixel.x / panel.viewport_size.x - 0.5) * panel.screen_size.x,
+			(0.5 - pixel.y / panel.viewport_size.y) * panel.screen_size.y,
+			0.0)
+	var target := panel.global_transform * on_screen
+	var eye := panel.global_transform * (on_screen + Vector3(0.0, 0.013, 0.6))
+	right_pointer.global_transform = Transform3D(Basis.looking_at(target - eye), eye)
+	await _frames(4)
+	_check("pointer: its ray hits the help panel", ray.is_colliding() and ray.get_collider() == body, ray.get_collider())
+
+	var right := XRControllerTracker.new()
+	right.name = &"right_hand"
+	XRServer.add_tracker(right)
+	await _frames(2)
+	var asked_before: int = "\n".join(log_node.recent(500)).count("Asking the headset for an anchor")
+	await _press(right, &"trigger_click")
+	await _frames(3)
+	_check("help panel: a trigger press on a tab opens that page", tabs.current_tab == 1, tabs.current_tab)
+	_check("placer: a press on a panel places no anchor",
+			"\n".join(log_node.recent(500)).count("Asking the headset for an anchor") == asked_before)
+
+	XRServer.remove_tracker(right)
+	right_pointer.transform = Transform3D(Basis(), Vector3(0.3, 1.1, -0.35))
+	tabs.current_tab = 0
 	await _frames(2)
 
 

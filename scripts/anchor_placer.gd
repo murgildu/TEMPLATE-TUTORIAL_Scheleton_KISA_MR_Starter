@@ -20,6 +20,10 @@ extends Node
 ## Nodes in this group are anchor tokens: a press on one removes its anchor.
 @export var token_group: StringName = &"anchor_tokens"
 
+## A press places an anchor only on a body in one of these physics layers.
+## The pieces of the room are in layer 21, panels are not.
+@export_flags_3d_physics var surface_layers: int = 1 << 20
+
 ## Distance kept between a surface and the base of a token, in metres.
 @export var surface_gap: float = 0.002
 
@@ -47,6 +51,10 @@ func _on_pointing_event(event: XRToolsPointerEvent) -> void:
 
 	if event.target.is_in_group(token_group):
 		_remove(event.target)
+		return
+
+	var surface := event.target as CollisionObject3D
+	if not surface or surface.collision_layer & surface_layers == 0:
 		return
 
 	# The event says where the pointer hit, not which way the surface faces.

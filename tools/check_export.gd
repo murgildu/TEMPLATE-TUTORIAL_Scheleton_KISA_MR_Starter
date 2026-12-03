@@ -13,10 +13,12 @@ extends SceneTree
 
 const EXPORT_DIR := "res://.godot/exported"
 
-# The export stores a node's place as one transform, whatever the scene file
-# spelled out.
-const PLACEMENT := ["transform", "position", "rotation", "scale", "rotation_edit_mode",
-		"rotation_order", "top_level"]
+# Properties that may differ without anything being lost. The export stores a
+# 3D node's place as one transform, whatever the scene file spelled out. And
+# "anchors_preset" only tells the editor which layout button to highlight; the
+# anchors themselves are separate properties and are compared.
+const NOT_COMPARED := ["transform", "position", "rotation", "scale", "rotation_edit_mode",
+		"rotation_order", "top_level", "anchors_preset"]
 
 var _differences := 0
 var _compared := 0
@@ -99,7 +101,7 @@ func _properties(path: String) -> Dictionary:
 		var properties := {}
 		for index in state.get_node_property_count(node):
 			var property := String(state.get_node_property_name(node, index))
-			if property in PLACEMENT:
+			if property in NOT_COMPARED:
 				continue
 			properties[property] = _as_text(state.get_node_property_value(node, index))
 		result[String(state.get_node_path(node))] = properties
