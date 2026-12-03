@@ -11,11 +11,11 @@ Last updated 2026-12-03.
 | 1 | Skeleton: passthrough, Mobile renderer, logging, Quest export | Done. Passed on a Quest 3 on 2026-12-03. |
 | 2 | Input rig: controllers and tracked hands, both able to pick up a ball | Done. Passed on a Quest 3 on 2026-12-03. |
 | 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Done. Passed on a Quest 3 on 2026-12-03. |
-| 4 | Anchors: persistent spatial anchors placed with a pointer | Placing and removing passed on a Quest 3 on 2026-12-03. Coming back after a restart and after a rescan is not tested yet. |
-| 5 | Toggles for passthrough, room overlays and anchors, and depth occlusion | Built and checked on desktop. Waiting for the headset check. |
+| 4 | Anchors: persistent spatial anchors placed with a pointer | Done. Passed on a Quest 3 on 2026-12-03. |
+| 5 | Toggles for passthrough, room overlays and anchors, and depth occlusion | Done. Passed on a Quest 3 on 2026-12-03. |
 | 6 | Finish: help panel, second prop | Not started |
 
-Steps 1 to 3 are merged into `main`. Step 4 is on the branch `step-4-anchors`, together with the log panel changes that followed the step 3 test. It is merged once a headset log shows saved anchors being loaded. Step 5 is on the branch `step-5-toggles-and-depth`, on top of step 4.
+Steps 1 to 5 are merged into `main`.
 
 ### Headset result for steps 1 and 2
 
@@ -108,22 +108,51 @@ What that session did not exercise:
 
 Both are part of the step 5 check below.
 
-### Headset check for step 5
+### Headset result for step 5, and the rest of step 4
 
-Anchors first, because step 4 left this open:
+Tested by hand on a Quest 3 on 2026-12-03, in two sessions. The tester reported everything as working.
 
-1. Place three tokens and leave them. Close the app completely and start it again. The tokens are back in the same physical spots, with the same colours and labels. The pinned `anchors` line reads `Saved anchors loaded` with equal `in_room` and `saved`.
-2. With tokens in the room, press the left Menu button and finish or cancel a scan. The tokens come back afterwards.
+What the log files showed:
 
-Then the new buttons:
+| Question | Answer |
+|---|---|
+| Anchors after a restart | The second session found a record of 6 anchors, asked for them 0.3 seconds after start, and had all 6 loaded 140 ms later: `Saved anchors loaded {"in_room":6,"saved":6}`. |
+| Anchors after a room scan | The scan stopped the session. When it began again, all 6 were asked for and loaded again. |
+| Left X | Pressed 13 times. Overlays hidden and shown each time. |
+| Left Y | Passthrough off and on 3 times. |
+| Right B | Depth occlusion on 4 times, each time with `hands_left_out` true. It ran for 49 seconds at the end of the first session. The engine printed no depth error. |
+| Depth when the session stops | Switched off by `environment_depth.gd`, as intended. |
+| Errors and warnings | Only the known Jolt warning |
 
-3. Left X hides the grids, the labels, the tokens and the laser. The ball still lands on the table. The trigger and A place nothing. X again brings everything back.
-4. Left Y switches passthrough off: the room disappears behind a dark background and the grids remain. Y again brings the room back.
-5. Right B switches depth occlusion on. Hold a hand, then a real object, between you and the ball: it should hide the ball. Check that the controller models and the hand meshes are still drawn, and whether the frame rate stays smooth. B again switches it off.
-6. With depth occlusion on, look at the grids and tokens. They are expected to flicker or vanish where they lie on real surfaces.
-7. The pinned lines at the bottom of the log panel are readable.
+Depth occlusion therefore works on the Mobile renderer, which no source project had tried.
 
-Depth occlusion has never run on the Mobile renderer in any of the three source projects. If the picture breaks when B is pressed, press B again and say what it looked like.
+Not exercised: depth occlusion while using tracked hands.
+
+### A bug the headset log exposed: array properties lost in the export
+
+The anchor record pulled from the headset had the colour `#ffffff` for every anchor. The stage sets a palette of four colours on `AnchorPlacer`, and on a computer the palette is used.
+
+Cause: when Godot exports, it builds each scene and saves it again in a compact form. A property is saved only if it differs from the script's default. Two scripts declared a packed array with an array literal as its default:
+
+```gdscript
+@export var colors: PackedColorArray = [Color.WHITE]
+```
+
+The default is then a plain `Array`, the value from the scene is a `PackedColorArray`, the comparison between the two types fails, and Godot treats the value as unchanged and drops it. The exported app ran with the defaults: every token white, and the log panel pinning `room` only. The editor builds scenes the same way, so saving the stage from the editor would probably have dropped both properties from the scene file too.
+
+Fix: give the default the declared type.
+
+```gdscript
+@export var colors: PackedColorArray = PackedColorArray([Color.WHITE])
+```
+
+Consequences:
+
+- `tools/check_export.gd` compares every scene with its exported form and lists properties that went missing. It was tested by putting the faulty default back once: it reported `./StartArea/LogPanel: pinned_tags is missing`.
+- The export keeps its converted scenes in `.godot/exported/` and does not notice a change in a script. That folder is now deleted before every export.
+- Each anchor request logs its colour, so a wrong colour shows in the log.
+- The six anchors placed on the test headset stay white. Their colour was saved with them.
+- The fix is verified in the exported scene, not yet seen on the headset.
 
 ## Working rules
 
@@ -133,6 +162,9 @@ Depth occlusion has never run on the Mobile renderer in any of the three source 
 - Code logs through the `Log` autoload, never with bare `print()`.
 - Prefer nodes and editor wiring over code. Reach for a stock XR Tools or Vendors node first. Custom scripts have one job each and stay short.
 - Before handing over a build, run `tools/check_project.gd` and `tools/smoke_test.gd`. Extend the smoke test when a step adds behaviour that can be checked on desktop.
+- Delete `.godot/exported/` before exporting, and run `tools/check_export.gd` after. The desktop checks use the scene files; the headset uses their exported form.
+- An exported array property gets a default of its declared type: `PackedStringArray([...])`, not `[...]`.
+- After a headset test, read the pulled log files before recording a step as passed. They show which checks were really exercised.
 
 ## Where the template comes from
 

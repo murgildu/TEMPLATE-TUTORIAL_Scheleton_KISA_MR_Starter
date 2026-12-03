@@ -15,7 +15,7 @@ extends Node
 @export var pointer: XRToolsFunctionPointer
 
 ## A new anchor gets one of these colours, picked at random.
-@export var colors: PackedColorArray = [Color.WHITE]
+@export var colors: PackedColorArray = PackedColorArray([Color.WHITE])
 
 ## Nodes in this group are anchor tokens: a press on one removes its anchor.
 @export var token_group: StringName = &"anchor_tokens"
@@ -59,10 +59,10 @@ func _on_pointing_event(event: XRToolsPointerEvent) -> void:
 
 
 func _create(placement: Transform3D) -> void:
-	var color := colors[randi() % colors.size()]
-	Log.debug("anchors", "Asking the headset for an anchor", {"position": str(placement.origin)})
+	var color := "#" + colors[randi() % colors.size()].to_html(false)
+	Log.debug("anchors", "Asking the headset for an anchor", {"position": str(placement.origin), "color": color})
 	# Whatever goes in this dictionary comes back as the anchor's custom_data.
-	anchor_manager.create_anchor(placement, {"color": "#" + color.to_html(false)})
+	anchor_manager.create_anchor(placement, {"color": color})
 
 
 func _remove(token: Node) -> void:

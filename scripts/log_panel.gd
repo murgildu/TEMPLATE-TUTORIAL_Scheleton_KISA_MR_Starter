@@ -17,7 +17,7 @@ extends Node3D
 
 ## The newest entry with each of these tags is kept at the bottom of the
 ## panel, in full. The tag is the first argument of Log.info() and friends.
-@export var pinned_tags: PackedStringArray = ["room"]
+@export var pinned_tags: PackedStringArray = PackedStringArray(["room"])
 
 @onready var _text: Label3D = $Text
 @onready var _pinned: Label3D = $Pinned

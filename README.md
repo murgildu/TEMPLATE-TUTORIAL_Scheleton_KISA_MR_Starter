@@ -692,6 +692,7 @@ grep -v ' DEBUG ' logs_from_headset/mr_starter.log
 | The B button changes nothing | Look for a `[depth]` entry. A warning that the headset cannot measure depth is normal on a Quest 2. |
 | With depth occlusion on, grids and tokens flicker or vanish | They lie exactly on real surfaces, and the depth measurement is coarse. Hide them with X, or switch depth off while you edit. |
 | Nothing happens when you press the trigger or A | The pointer is off because the overlays are hidden. Press X. |
+| A value set in the Inspector works on the computer but not on the headset | Run `tools/check_export.gd` after exporting. See [Testing without a headset](#14-testing-without-a-headset). |
 
 ## 14. Testing without a headset
 
@@ -703,11 +704,25 @@ godot --headless --xr-mode off --path . -s tools/check_project.gd
 
 # Run the main stage and test physics, grabbing, the room blueprints, the controls, anchors and logging
 godot --headless --xr-mode off --fixed-fps 60 --path . -s tools/smoke_test.gd
+
+# After an export: check that the exported scenes kept every property
+godot --headless --xr-mode off --path . -s tools/check_export.gd
 ```
 
 The smoke test replaces the headset's room scan with a stand-in entity, so it can check that a ball dropped over a table comes to rest on it. For anchors it creates a tracker by hand, as the plugin does for each anchor, and checks that a token appears where the tracker says, can be hit by the real pointer, and hides again when tracking is lost. It also writes, reloads and empties an anchor record in a file of its own.
 
 Both scripts print one Jolt warning that comes from XR Tools. The smoke test also reports that OpenXR failed to initialise, prints OpenXR errors where it asks for an anchor that no computer can create, and reports one unreadable anchor record that it wrote on purpose. All of these are expected: without a headset the app runs as a flat desktop preview.
+
+The third script exists because a headset does not run your scene files. When Godot exports, it builds every scene and saves it again in a compact form, and that form is what goes into the app. A property can get lost on the way, and then the app behaves differently on the headset than on your computer. `tools/check_export.gd` compares each scene with its exported form and lists what is missing.
+
+One way to lose a property is worth knowing. An exported array needs a default of its declared type:
+
+```gdscript
+@export var colors: PackedColorArray = PackedColorArray([Color.WHITE])   # kept
+@export var colors: PackedColorArray = [Color.WHITE]                     # lost in the export
+```
+
+With the second form, whatever you set in the Inspector is dropped when the project is exported, and the app runs with the default.
 
 What these checks cannot tell you is how the app behaves on a headset. Passthrough, tracking, gestures and the real room have to be tried on the device.
 

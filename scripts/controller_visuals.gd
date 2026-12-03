@@ -7,7 +7,7 @@ extends XRController3D
 ## would be drawn in an empty hand.
 
 ## A profile containing any of these is treated as a tracked hand.
-@export var hand_profile_markers: PackedStringArray = ["hand_interaction", "simple_controller"]
+@export var hand_profile_markers: PackedStringArray = PackedStringArray(["hand_interaction", "simple_controller"])
 
 
 func _ready() -> void:

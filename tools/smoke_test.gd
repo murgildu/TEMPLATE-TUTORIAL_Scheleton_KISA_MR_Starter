@@ -383,6 +383,12 @@ func _test_anchor_token_and_placer(stage: Node3D) -> void:
 	_check("placer: a press on a surface asks for an anchor just in front of it",
 			recent.contains("Asking the headset for an anchor") and recent.contains(", -0.988)"), recent)
 	_check("a refused anchor is reported", recent.contains("The headset could not create the anchor"), recent)
+	var placer := stage.get_node("AnchorPlacer")
+	var asked_color := recent.get_slice('"color":"', 1).left(7)
+	_check("placer: the colour comes from the palette set in the stage",
+			placer.colors.size() == 4 and Color(asked_color) in Array(placer.colors).map(
+					func(color: Color) -> Color: return Color("#" + color.to_html(false))),
+			[asked_color, placer.colors])
 
 	tracker.set_input(&"ax_button", true)
 	tracker.set_input(&"ax_button", false)
