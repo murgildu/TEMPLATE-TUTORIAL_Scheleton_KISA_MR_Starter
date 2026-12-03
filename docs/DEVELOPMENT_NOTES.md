@@ -12,10 +12,10 @@ Last updated 2026-12-03.
 | 2 | Input rig: controllers and tracked hands, both able to pick up a ball | Done. Passed on a Quest 3 on 2026-12-03. |
 | 3 | Room: scanned surfaces with physics, captured-mesh wireframe, rescan | Done. Passed on a Quest 3 on 2026-12-03. |
 | 4 | Anchors: persistent spatial anchors placed with a pointer | Placing and removing passed on a Quest 3 on 2026-12-03. Coming back after a restart and after a rescan is not tested yet. |
-| 5 | Toggles for passthrough, edit mode, wireframe and depth occlusion | Not started |
+| 5 | Toggles for passthrough, room overlays and anchors, and depth occlusion | Built and checked on desktop. Waiting for the headset check. |
 | 6 | Finish: help panel, second prop | Not started |
 
-Steps 1 to 3 are merged into `main`. Step 4 is on the branch `step-4-anchors`, together with the log panel changes that followed the step 3 test. It is merged once a headset log shows saved anchors being loaded.
+Steps 1 to 3 are merged into `main`. Step 4 is on the branch `step-4-anchors`, together with the log panel changes that followed the step 3 test. It is merged once a headset log shows saved anchors being loaded. Step 5 is on the branch `step-5-toggles-and-depth`, on top of step 4.
 
 ### Headset result for steps 1 and 2
 
@@ -108,6 +108,23 @@ What that session did not exercise:
 
 Both are part of the step 5 check below.
 
+### Headset check for step 5
+
+Anchors first, because step 4 left this open:
+
+1. Place three tokens and leave them. Close the app completely and start it again. The tokens are back in the same physical spots, with the same colours and labels. The pinned `anchors` line reads `Saved anchors loaded` with equal `in_room` and `saved`.
+2. With tokens in the room, press the left Menu button and finish or cancel a scan. The tokens come back afterwards.
+
+Then the new buttons:
+
+3. Left X hides the grids, the labels, the tokens and the laser. The ball still lands on the table. The trigger and A place nothing. X again brings everything back.
+4. Left Y switches passthrough off: the room disappears behind a dark background and the grids remain. Y again brings the room back.
+5. Right B switches depth occlusion on. Hold a hand, then a real object, between you and the ball: it should hide the ball. Check that the controller models and the hand meshes are still drawn, and whether the frame rate stays smooth. B again switches it off.
+6. With depth occlusion on, look at the grids and tokens. They are expected to flicker or vanish where they lie on real surfaces.
+7. The pinned lines at the bottom of the log panel are readable.
+
+Depth occlusion has never run on the Mobile renderer in any of the three source projects. If the picture breaks when B is pressed, press B again and say what it looked like.
+
 ## Working rules
 
 - One branch per build step or pair of steps. It is merged into `main` after its headset check passes.
@@ -169,6 +186,12 @@ Notes on these:
 - Anchors are loaded on `StartXR.xr_started`, which fires at every focus gain. `load_saved()` skips ids already in the scene or already asked for, so the repeat is harmless, and it is what brings the tokens back after a room scan.
 - `load_anchors()` is called with `erase_unknown_anchors` off. With it on, the plugin erases from the headset every anchor the list does not name, and `load_saved()` may ask for only part of the record.
 - `anchor_persistence.gd` connects to the manager's signals in code, from its exported manager, as `scene_capture.gd` does. The connections a user would want to change (buttons, pointer, start-up) are in the scene file.
+- There is no `depth_switch.gd` and no edit-mode script. Both switches are `group_visibility.gd` nodes: `DepthVisibility` shows or hides the depth node through the group `depth_occlusion`, and `RoomOverlayVisibility` hides the overlays and passes its `visibility_changed` signal straight to `AnchorManager.set_visible()` and `FunctionPointer.set_enabled()`. The group is what lets the stage reach a node inside the rig without making the rig's children editable.
+- The depth node is part of the rig, under the camera, where the plugin wants it. `environment_depth.gd` on it starts the headset's depth provider when the node is visible and a session runs, and stops it otherwise, including when a session stops.
+- Depth occlusion starts off. It costs performance, and it is the least tested part.
+- Tokens are hidden through the manager's own `visible` property, which acts on the `XRAnchor3D` nodes. The token's own `visible` stays reserved for "located or not", so the two do not fight.
+- The pointer's laser is set to show only while it hits something. That also hides it when the pointer is switched off.
+- Hand removal is switched on with depth, so the hand meshes are not hidden by the real hands under them. Controller models get render priority -100 instead, below the depth node's -50.
 - The hole-punch occluder of the workshop project is not in step 3. It has only ever run on the Compatibility renderer, and a wrong result would cover the room in opaque surfaces. It is listed under "Deferred" as the way to get occlusion on a Quest 2, which has no depth sensor.
 
 ## What the Vendors plugin does with anchors
@@ -221,7 +244,8 @@ XR Tools has nothing for room capture, spatial anchors, live depth or passthroug
 | `anchor_token.gd` | Done | `setup_scene()` for the anchor token, its hover highlight, and hiding while the anchor is not located. |
 | `anchor_placer.gd` | Done | A pointer press on a surface creates an anchor oriented to the hit normal; a press on a token removes it; one method places a floating anchor at the hand. |
 | `anchor_persistence.gd` | Done | Saves anchor UUIDs and their colour to a JSON file in `user://`, and asks for them again at start-up. |
-| `depth_switch.gd` | Step 5 | Live depth occlusion on or off. |
+| `environment_depth.gd` | Done | Starts and stops the headset's depth measurement with the visibility of the depth node. Replaces the planned `depth_switch.gd`. |
+| `controller_model.gd` | Done | Gives the controller model's materials a render priority below the depth node's. |
 
 ## Planned controls
 
@@ -233,9 +257,9 @@ XR Tools has nothing for room capture, spatial anchors, live depth or passthroug
 | Left trigger | Captured-mesh wireframe on or off | Done |
 | Right trigger | Place a token on the pointed surface, or remove the pointed token | Done |
 | Right A | Place a floating token at the hand | Done |
-| Left X | Anchor edit mode on or off: surface overlays, tokens and the pointer | 5 |
-| Left Y | Passthrough on or off | 5 |
-| Right B | Live depth occlusion on or off | 5 |
+| Left X | Surface overlays, tokens and the pointer on or off | Done |
+| Left Y | Passthrough on or off | Done |
+| Right B | Live depth occlusion on or off | Done |
 
 The overlays, the wireframe and live depth have separate controls. Hiding a table's overlay must leave the ball resting on the table.
 
@@ -252,11 +276,7 @@ The overlays, the wireframe and live depth have separate controls. Hiding a tabl
 
 ## Remaining steps
 
-**5. Toggles and depth.** Wire the remaining buttons with `xr_button.gd` nodes, add the depth node under the camera and `depth_switch.gd`, and update the controller hint labels. The controller models need a lower render priority than the depth node so they are not occluded.
-
-Headset check: every row of the controls table, including that hiding overlays leaves the colliders in place.
-
-**6. Finish.** Add the cube as a second pickable and the help panel, and extend the README with the room, anchor and depth sections.
+**6. Finish.** Add the cube as a second pickable and the help panel, and check the README against the finished app.
 
 Headset check: the end-to-end test below.
 
@@ -285,11 +305,12 @@ None of these are in the first version. Each can be added later without restruct
 
 - The wireframe shader has only run on the Compatibility renderer before. Look at it first when the room mesh is shown.
 - A room piece whose anchor is not localized would sit at the origin with its collider active. Step 3 does not guard against that; watch for stray surfaces near the centre of the play space.
-- Room Lab's own notes say live depth under the Mobile renderer was never checked on a headset.
+- Room Lab's own notes say live depth under the Mobile renderer was never checked on a headset. The plugin's source only checks for a Vulkan or OpenGL driver, and its shader has a branch for renderers other than Compatibility, so it is meant to work.
+- The plugin reports depth as started as soon as it is asked, before the headset has answered. If the headset refuses, the log says `Depth occlusion is on` and the engine prints `Failed to start environment depth provider` next to it.
+- With passthrough off and depth occlusion on, real things would cut holes into the picture. Nothing prevents that combination.
 - Tracked hands emit no button actions at all on current Quest software, so nothing under `Controls` can fire by accident from a hand.
 - The pointer's laser sits on the right-hand tracker, so it may show on a tracked hand even though hands cannot click it. If so, it gets hidden while hands are tracked.
 - A tracked hand cannot click the pointer, but the ray still runs with the laser hidden, so a token may show its highlight ring when a hand happens to point at it.
-- The right trigger places an anchor whenever the pointer is on a surface. Until step 5 adds the edit mode there is no way to switch that off.
 - A saved anchor that never loads again stays in the record and is warned about at every start. Nothing removes such a record yet.
 
 ## Known noise

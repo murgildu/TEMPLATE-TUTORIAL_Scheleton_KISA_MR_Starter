@@ -2,7 +2,7 @@ extends SceneTree
 ## Desktop smoke test: runs the main stage without a headset and checks the
 ## behaviour that does not need one: physics, the start area, the pinch-to-grab
 ## adapter, the passthrough switch, the room blueprints, the controls, the
-## anchor token, placer and record, and the log.
+## anchor token, placer and record, the view toggles, and the log.
 ##
 ## The headset's room scan and its anchors are replaced by stand-in entities
 ## that answer the same calls as an OpenXRFbSpatialEntity. Asking the real
@@ -90,6 +90,7 @@ func _initialize() -> void:
 	await _test_scene_capture(stage)
 	await _test_anchor_token_and_placer(stage)
 	await _test_anchor_persistence(stage)
+	await _test_view_toggles(stage)
 	await _test_log(stage)
 
 	print("SMOKE RESULT: %d failure(s)" % _failures)
@@ -454,6 +455,89 @@ func _test_anchor_persistence(stage: Node3D) -> void:
 			third.saved_count() == 0 and "\n".join(log_node.recent(2)).contains("cannot be read"))
 	third.free()
 	DirAccess.remove_absolute(path)
+
+
+func _press(tracker: XRControllerTracker, action: StringName) -> void:
+	tracker.set_input(action, true)
+	tracker.set_input(action, false)
+	await _frames(2)
+
+
+func _test_view_toggles(stage: Node3D) -> void:
+	var log_node := root.get_node("Log")
+	var manager := stage.get_node("XRRig/AnchorManager")
+	var pointer := stage.get_node("XRRig/RightPointer/FunctionPointer")
+	var placer := stage.get_node("AnchorPlacer")
+	var switch := stage.get_node("PassthroughSwitch")
+	var depth: Node3D = stage.get_node("XRRig/XRCamera3D/EnvironmentDepth")
+
+	# One piece of the room, to watch its overlay and its collision.
+	var table_anchor := Node3D.new()
+	stage.add_child(table_anchor)
+	table_anchor.position = Vector3(3.0, 0.8, 3.0)
+	var table: StaticBody3D = load("res://blueprints/room/surface_furniture.tscn").instantiate()
+	table_anchor.add_child(table)
+	table.setup_scene(FakeEntity.new(PackedStringArray(["table"])))
+	var overlay: Node3D = table.get_node("Overlay")
+	var shapes := table.find_children("*", "CollisionShape3D", false, false)
+
+	var left := XRControllerTracker.new()
+	left.name = &"left_hand"
+	XRServer.add_tracker(left)
+	var right := XRControllerTracker.new()
+	right.name = &"right_hand"
+	XRServer.add_tracker(right)
+	await _frames(2)
+
+	_check("at start: overlays, tokens and pointer on, depth occlusion off",
+			overlay.visible and manager.visible and pointer.enabled and not depth.visible,
+			[overlay.visible, manager.visible, pointer.enabled, depth.visible])
+	_check("the depth node belongs to the camera and draws after the controller models",
+			depth.get_parent() is XRCamera3D
+			and depth.render_priority > stage.get_node("XRRig/LeftControllerVisuals/Model").render_priority)
+
+	await _press(left, &"ax_button")
+	_check("left X hides the overlays, the tokens and the pointer",
+			not overlay.visible and not manager.visible and not pointer.enabled,
+			[overlay.visible, manager.visible, pointer.enabled])
+	_check("left X leaves the room solid",
+			shapes.size() == 1 and not shapes[0].disabled and table.get_collision_layer_value(1))
+
+	var asked_before: int = "\n".join(log_node.recent(500)).count("Asking the headset for an anchor")
+	await _press(right, &"ax_button")
+	_check("right A places nothing while the pointer is off",
+			"\n".join(log_node.recent(500)).count("Asking the headset for an anchor") == asked_before)
+
+	await _press(left, &"ax_button")
+	_check("left X again brings all three back", overlay.visible and manager.visible and pointer.enabled)
+
+	await _press(left, &"by_button")
+	_check("left Y switches passthrough off", not switch.enabled)
+	await _press(left, &"by_button")
+	_check("left Y again switches it back on", switch.enabled)
+
+	await _press(right, &"by_button")
+	_check("right B shows the depth node", depth.visible)
+	await _press(right, &"by_button")
+	_check("right B again hides it", not depth.visible)
+
+	# The controller model arrives from the headset. Give the node a stand-in.
+	var model := stage.get_node("XRRig/RightControllerVisuals/Model")
+	var part := MeshInstance3D.new()
+	part.mesh = BoxMesh.new()
+	part.mesh.material = StandardMaterial3D.new()
+	model.add_child(part)
+	model._on_render_model_loaded()
+	_check("controller model: its materials are drawn before the depth is written",
+			part.mesh.material.render_priority == model.render_priority
+			and part.mesh.material.render_priority < depth.render_priority,
+			[part.mesh.material.render_priority, depth.render_priority])
+	part.free()
+
+	XRServer.remove_tracker(left)
+	XRServer.remove_tracker(right)
+	table_anchor.queue_free()
+	await _frames(2)
 
 
 func _test_log(stage: Node3D) -> void:

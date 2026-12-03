@@ -15,13 +15,14 @@ The project is built from nodes and short single-purpose scripts on top of two a
 7. [Hands and controllers](#7-hands-and-controllers)
 8. [The room](#8-the-room)
 9. [Anchors](#9-anchors)
-10. [The Meta API in this project](#10-the-meta-api-in-this-project)
-11. [Physics layers](#11-physics-layers)
-12. [Logging and debugging](#12-logging-and-debugging)
-13. [Testing without a headset](#13-testing-without-a-headset)
-14. [Extending the template](#14-extending-the-template)
-15. [Further reading](#15-further-reading)
-16. [Credits and licenses](#16-credits-and-licenses)
+10. [Passthrough, overlays and depth](#10-passthrough-overlays-and-depth)
+11. [The Meta API in this project](#11-the-meta-api-in-this-project)
+12. [Physics layers](#12-physics-layers)
+13. [Logging and debugging](#13-logging-and-debugging)
+14. [Testing without a headset](#14-testing-without-a-headset)
+15. [Extending the template](#15-extending-the-template)
+16. [Further reading](#16-further-reading)
+17. [Credits and licenses](#17-credits-and-licenses)
 
 ## 1. Mixed reality in a few ideas
 
@@ -36,7 +37,7 @@ For a virtual object to feel as if it were in your room, several things have to 
 | You can reach out and handle things | Controller tracking and hand tracking | The controllers, hands and pickup nodes in `scenes/xr/xr_rig.tscn` |
 | Virtual things rest on real furniture | Scene understanding: the headset's scan of your room | `SceneManager`, `SceneCapture` and the scenes in `blueprints/room/` |
 | Virtual things are still there tomorrow | Spatial anchors | `AnchorManager`, `AnchorPlacer` and `AnchorPersistence` in `stages/mr_room.tscn`, and `blueprints/anchors/anchor_token.tscn` |
-| Real things hide virtual things behind them | Depth sensing | Enabled in the project settings; no scene uses it yet |
+| Real things hide virtual things behind them | Depth sensing | `EnvironmentDepth` under the camera in `scenes/xr/xr_rig.tscn`, switched by `DepthVisibility` in the stage |
 
 ### The software between your scene and the headset
 
@@ -64,6 +65,7 @@ One unit in Godot is one metre in your room. The `XROrigin3D` node is the point 
 - It loads the headset's scan of your room. Every floor, wall and piece of furniture the headset knows gets a tinted grid and a label, and becomes solid for virtual objects.
 - A ball hovers in front of you. Pick it up with a controller or with your hand, then drop or throw it. It lands on your real floor and furniture.
 - The right controller has a pointer. Point at a wall, the floor or a table and press the trigger to leave a small marker there: a **spatial anchor**. Markers stay where you put them and are still there the next time you start the app.
+- Three buttons change what you see: one hides the grids, markers and pointer, so only the ball and your room are left; one switches passthrough off, which leaves the grids as a drawing of your room in the dark; one switches on **depth occlusion**, so real things hide the virtual things behind them.
 - A panel in the room shows the most recent log entries. Its bottom lines always say what room is loaded and how many anchors there are.
 - Each time the app regains focus, for example after you close the system menu or finish a room scan, the ball and the panel return in front of you.
 
@@ -73,9 +75,12 @@ One unit in Godot is one metre in your room. The `XROrigin3D` node is the point 
 | Either hand, close it around the object | Pick up; open the hand to drop |
 | Left controller, Menu | Scan the room again |
 | Left controller, trigger | Show or hide the captured room mesh as a wireframe |
+| Left controller, X | Show or hide the room overlays, the anchors and the pointer |
+| Left controller, Y | Passthrough on or off |
 | Right controller, trigger while pointing at a surface | Place an anchor there |
 | Right controller, trigger while pointing at an anchor | Remove that anchor |
 | Right controller, A | Place an anchor in mid-air, where the controller is |
+| Right controller, B | Depth occlusion on or off. It starts off. |
 
 A tracked hand has no buttons, so every row after the first two needs a controller.
 
@@ -106,7 +111,7 @@ On the headset the app appears under **Unknown Sources** in the library. The fir
 
 The app is installed as `eus.ehu.murgildu.mrstarter`. If you base your own project on this one, give it its own package name in the export preset and then keep it: the headset ties permissions and saved data to that name.
 
-Without a headset the project still runs from the editor as a flat desktop preview. See [Testing without a headset](#13-testing-without-a-headset).
+Without a headset the project still runs from the editor as a flat desktop preview. See [Testing without a headset](#14-testing-without-a-headset).
 
 ## 4. Project layout
 
@@ -145,10 +150,15 @@ MRRoom                       Node3D
 ├── AnchorPlacer             Node                   scripts/anchor_placer.gd
 ├── AnchorPersistence        Node                   scripts/anchor_persistence.gd
 ├── RoomMeshVisibility       Node                   scripts/group_visibility.gd
+├── RoomOverlayVisibility    Node                   scripts/group_visibility.gd
+├── DepthVisibility          Node                   scripts/group_visibility.gd
 ├── Controls                 Node
 │   ├── ScanRoom             Node                   scripts/xr_button.gd
 │   ├── ToggleRoomMesh       Node                   scripts/xr_button.gd
-│   └── PlaceAnchorAtHand    Node                   scripts/xr_button.gd
+│   ├── ToggleOverlays       Node                   scripts/xr_button.gd
+│   ├── TogglePassthrough    Node                   scripts/xr_button.gd
+│   ├── PlaceAnchorAtHand    Node                   scripts/xr_button.gd
+│   └── ToggleDepth          Node                   scripts/xr_button.gd
 ├── FallbackFloor            StaticBody3D
 │   └── CollisionShape3D                            WorldBoundaryShape3D
 └── StartArea                Node3D                 scripts/start_area.gd
@@ -170,6 +180,8 @@ MRRoom                       Node3D
 | `AnchorPlacer` | Turns a pointer press into a request: a new anchor on the surface, or the removal of the anchor pointed at. |
 | `AnchorPersistence` | Keeps the list of anchors in a file, and asks for them again when the app starts. |
 | `RoomMeshVisibility` | Shows or hides every node in the group `room_mesh`. The room wireframe starts hidden. |
+| `RoomOverlayVisibility` | The same for the group `room_overlays`: the grid and label of every piece of the room. Its `visibility_changed` signal also switches the anchor tokens and the pointer. |
+| `DepthVisibility` | The same for the group `depth_occlusion`, which holds the depth node of the rig. Depth occlusion starts off. |
 | `Controls` | The button mapping. Each child turns one button of one hand into a `pressed` signal, and that signal is connected to a method in the Node dock. |
 | `FallbackFloor` | An invisible, infinite floor at `y = 0`, so dropped objects land somewhere even where the room scan has gaps. |
 | `StartArea` | Whatever should appear in front of the user. Its children are laid out in the editor as if the node's origin were the floor under the user's feet and -Z the direction they face. When the app gains focus, `place()` moves the node under the user's head and puts every child back at its authored spot. Physics bodies are held still there until something moves them. |
@@ -182,6 +194,10 @@ The wiring between nodes is done with signal connections that you can see in the
 | `StartXR.xr_started` | `StartArea.place()` | The ball and the panel appear in front of you. |
 | `Controls/ScanRoom.pressed` | `SceneCapture.rescan()` | The left Menu button starts a room scan. |
 | `Controls/ToggleRoomMesh.pressed` | `RoomMeshVisibility.toggle()` | The left trigger shows or hides the wireframe. |
+| `Controls/ToggleOverlays.pressed` | `RoomOverlayVisibility.toggle()` | The left X button shows or hides the room overlays. |
+| `RoomOverlayVisibility.visibility_changed` | `AnchorManager.set_visible()` and `FunctionPointer.set_enabled()` | The anchor tokens and the pointer follow the overlays. |
+| `Controls/TogglePassthrough.pressed` | `PassthroughSwitch.toggle()` | The left Y button switches passthrough. |
+| `Controls/ToggleDepth.pressed` | `DepthVisibility.toggle()` | The right B button switches depth occlusion. |
 | `FunctionPointer.pointing_event` | `AnchorPlacer._on_pointing_event()` | A trigger press on a surface places an anchor; on a token it removes the anchor. |
 | `Controls/PlaceAnchorAtHand.pressed` | `AnchorPlacer.place_at_pointer()` | The right A button places an anchor in mid-air. |
 | `StartXR.xr_started` | `AnchorPersistence.load_saved()` | Saved anchors are asked for when the app gains focus. |
@@ -193,13 +209,14 @@ The wiring between nodes is done with signal connections that you can see in the
 ```
 XRRig                          XROrigin3D
 ├── XRCamera3D                 XRCamera3D
+│   └── EnvironmentDepth       OpenXRMetaEnvironmentDepth   scripts/environment_depth.gd
 ├── LeftController             XRController3D        tracker left_hand, default pose
 │   ├── FunctionPickup         XRToolsFunctionPickup with scripts/select_button_pickup.gd
 │   └── InputLog               Node                  scripts/xr_input_log.gd
 ├── RightController            (same, tracker right_hand)
 ├── LeftControllerVisuals      XRController3D        tracker left_hand, grip pose
 │   │                                                scripts/controller_visuals.gd
-│   ├── Model                  OpenXRFbRenderModel
+│   ├── Model                  OpenXRFbRenderModel   scripts/controller_model.gd
 │   └── Hints                  Label3D
 ├── RightControllerVisuals     (same, tracker right_hand)
 ├── LeftHand                   XRNode3D              tracker /user/hand_tracker/left
@@ -219,6 +236,7 @@ XRRig                          XROrigin3D
 | `XRNode3D` | Godot | Follows a tracker without reading any buttons. Here it follows a hand tracker. `show_when_tracked` hides it while the hand is not seen. |
 | `OpenXRFbHandTrackingMesh` | Vendors plugin, Meta | A hand mesh and skeleton supplied by the headset. |
 | `XRHandModifier3D` | Godot | Poses that skeleton every frame from the tracked joints of your hand. |
+| `OpenXRMetaEnvironmentDepth` | Vendors plugin, Meta | While visible, lets real things hide virtual things behind them. Hidden at start. See [Passthrough, overlays and depth](#10-passthrough-overlays-and-depth). |
 
 ### The ball
 
@@ -228,7 +246,7 @@ XRRig                          XROrigin3D
 
 | Script | Attached to | Job |
 |---|---|---|
-| `log.gd` | Autoload `Log` | The application log. See [Logging and debugging](#12-logging-and-debugging). |
+| `log.gd` | Autoload `Log` | The application log. See [Logging and debugging](#13-logging-and-debugging). |
 | `xr_session_log.gd` | `SessionLog` | Logs when XR starts, fails, gains or loses focus, and what the headset supports. |
 | `xr_input_log.gd` | `InputLog` under each controller and hand | Logs every button, gesture, interaction-profile change, tracking change and pickup. |
 | `select_button_pickup.gd` | Both `FunctionPickup` nodes | Lets a pinch grab on runtimes that report hands as a simple controller. See [Hands and controllers](#7-hands-and-controllers). |
@@ -238,7 +256,9 @@ XRRig                          XROrigin3D
 | `scene_capture.gd` | `SceneCapture` | The room scan: missing, requested, finished, cancelled, not permitted. |
 | `room_surface.gd` | `blueprints/room/room_surface.tscn` and its variants | Builds one piece of the room from an entity of the scan. |
 | `room_mesh.gd` | `blueprints/room/room_mesh.tscn` | Builds the wireframe of the captured room mesh. |
-| `group_visibility.gd` | `RoomMeshVisibility` | Shows or hides a whole group of nodes. |
+| `group_visibility.gd` | `RoomMeshVisibility`, `RoomOverlayVisibility`, `DepthVisibility` | Shows or hides a whole group of nodes. |
+| `environment_depth.gd` | `EnvironmentDepth` in the rig | Asks the headset to measure depth while the node is visible, and to stop when it is hidden. |
+| `controller_model.gd` | Both `Model` nodes in the rig | Makes the controller model draw before the depth is written, so depth occlusion does not hide it. |
 | `xr_button.gd` | The children of `Controls` | Turns one button of one hand into a signal. |
 | `anchor_token.gd` | `blueprints/anchors/anchor_token.tscn` | Colours and labels the marker of one anchor, hides it until the headset has located the anchor, and highlights it while pointed at. |
 | `anchor_placer.gd` | `AnchorPlacer` | Asks for a new anchor or for the removal of one. |
@@ -499,7 +519,42 @@ On a headset the file is in the app's private storage. `tools/pull_logs.sh` copi
 - Anchors belong to the app and the headset they were made on. Another headset, or the same project under another package name, does not see them.
 - A token placed on a surface is not attached to the room scan. If you scan the room again and the wall ends up a centimetre away, the token stays where the anchor is.
 
-## 10. The Meta API in this project
+## 10. Passthrough, overlays and depth
+
+Three switches change what you see. None of them changes what is solid: the ball lands on your table whatever is shown.
+
+### The room overlays, the anchors and the pointer (X)
+
+Every room blueprint keeps its visible parts under a node called `Overlay`, which is in the group `room_overlays`. `RoomOverlayVisibility` shows or hides that group. The collision shapes are not under `Overlay`, so they stay.
+
+The anchor tokens and the pointer belong to the same view, and they follow without any extra script. `RoomOverlayVisibility` emits `visibility_changed(shown)`, and that signal is connected to two methods that already exist: `set_visible()` on the `AnchorManager`, which shows or hides every anchor node, and `set_enabled()` on the `FunctionPointer`. With the pointer off, the trigger and the A button place nothing.
+
+### Passthrough (Y)
+
+`PassthroughSwitch` asks `StartXR` to change the blend mode and swaps the background between transparent and a dark colour. With passthrough off the app is plain virtual reality: you see the grids of your room, the tokens and the ball against a dark background.
+
+### Depth occlusion (B)
+
+Without it, virtual objects are always drawn on top of the camera image. Hold your hand in front of the ball and the ball is drawn over your hand, which looks wrong. This is the **occlusion** problem.
+
+A Quest 3 can measure, many times a second, how far away the real world is in every direction: a **depth map**. `OpenXRMetaEnvironmentDepth` writes that map into the renderer's depth buffer before the scene is drawn. The renderer then treats the real world as if it were geometry: a virtual object behind your hand, your table or a door frame is not drawn there, and the camera image shows through.
+
+| Part | What it does |
+|---|---|
+| `EnvironmentDepth`, a child of `XRCamera3D` in the rig | The plugin's node. It only works while it is visible, the session runs, and the headset is measuring. It is in the group `depth_occlusion` and starts hidden. |
+| `scripts/environment_depth.gd`, on that node | Measuring costs performance, so the headset does it only while asked. The script asks when the node becomes visible and stops asking when it is hidden. It also asks the headset to leave your own hands out of the measurement, so the hand meshes drawn over them stay visible. |
+| `DepthVisibility` in the stage | Shows or hides the group, which is how the B button switches the feature. |
+| `scripts/controller_model.gd`, on the controller models | The controller model sits exactly where the real controller is, so the depth map would hide it. The depth node draws at **Render Priority** -50. The script gives the model's materials priority -100, so they are drawn first. |
+
+What to expect:
+
+- **Not every headset can do it.** A Quest 2 cannot measure depth. The script then logs a warning and nothing changes.
+- **The depth map is coarse.** Edges of real objects look soft or jagged, and things far away are less exact.
+- **Whatever lies on a real surface competes with it.** The grids and the anchor tokens sit exactly on your walls and furniture, so with depth occlusion on they can flicker or disappear. Hide them with X.
+- **Transparent things are always tested.** A material with transparency is drawn after everything opaque, so a render priority cannot keep it in front of the depth map. This includes all text labels.
+- **It is made for passthrough.** With passthrough off there is no camera image to show through.
+
+## 11. The Meta API in this project
 
 A Meta feature has to be switched on in up to three places.
 
@@ -519,7 +574,7 @@ A Meta feature has to be switched on in up to three places.
 | `extensions/meta/simultaneous_hands_and_controllers` | Hands and controllers tracked at the same time | The rig as a whole |
 | `extensions/meta/scene_api` | The room scan: floor, walls, furniture | `SceneManager` |
 | `extensions/meta/anchor_api` | Spatial anchors, which the room scan is also built on | `SceneManager`, `AnchorManager` |
-| `extensions/meta/environment_depth` | Live depth for occlusion | No scene yet |
+| `extensions/meta/environment_depth` | Live depth for occlusion | `EnvironmentDepth` |
 
 **2. The export preset.** Under **Project > Export > Quest**. These options end up in the Android manifest, which is where the headset reads what an app is allowed to use.
 
@@ -535,9 +590,9 @@ A Meta feature has to be switched on in up to three places.
 
 The plugin also adds the permissions `com.oculus.permission.USE_SCENE` and `com.oculus.permission.USE_ANCHOR_API` on its own, because the scene and anchor APIs are enabled in the project settings. `USE_SCENE` is the one the user has to grant on the headset.
 
-**3. Nodes.** The feature only does something once a node from the plugin is in the scene: `OpenXRFbRenderModel` under a controller, `OpenXRFbHandTrackingMesh` under a hand, `OpenXRFbSceneManager` and `OpenXRFbSpatialAnchorManager` under the origin. Passthrough is the exception. It needs no node, only the blend mode and a transparent background.
+**3. Nodes.** The feature only does something once a node from the plugin is in the scene: `OpenXRFbRenderModel` under a controller, `OpenXRFbHandTrackingMesh` under a hand, `OpenXRFbSceneManager` and `OpenXRFbSpatialAnchorManager` under the origin, `OpenXRMetaEnvironmentDepth` under the camera. Passthrough is the exception. It needs no node, only the blend mode and a transparent background.
 
-## 11. Physics layers
+## 12. Physics layers
 
 The project uses the layer numbers of XR Tools, so its ready-made nodes work with their default settings.
 
@@ -551,7 +606,7 @@ The project uses the layer numbers of XR Tools, so its ready-made nodes work wit
 
 A pickable object collides with layers 1, 2 and 3, and with held objects and hands (17 and 18). Layer 1 is why the ball lands on the floor and on your table. The pointer looks at layers 21 and 23 only, so its ray passes through the ball.
 
-## 12. Logging and debugging
+## 13. Logging and debugging
 
 On a headset you cannot see the editor's output, so the app keeps its own log.
 
@@ -607,6 +662,7 @@ grep -v ' DEBUG ' logs_from_headset/mr_starter.log
 | `[app] … started {"device":"Quest 3", …}` | The app started. |
 | `[xr] Session has focus {…}` | XR is running. `blend_mode` should be `alpha_blend` and `transparent_background` should be `true`. `refresh_hz` is the display rate. |
 | `[passthrough] Passthrough is on` | The passthrough request was accepted. |
+| `[depth] Depth occlusion is on {"hands_left_out":true}` | The headset is measuring depth. `hands_left_out` says whether your own hands are kept out of the measurement. |
 | `[input:left_hand] Interaction profile is now …` | Which kind of device drives that hand: a controller or a tracked hand. |
 | `[input:left_hand] Picked up Ball` | A pickup. |
 | `[room] Room loaded: 9 pieces {…}` | The room scan was turned into nodes, with the number of pieces per label. Pinned on the panel. |
@@ -633,8 +689,11 @@ grep -v ' DEBUG ' logs_from_headset/mr_starter.log
 | An anchor is in the record but its token does not show | The headset has not recognised the place yet. Look around the spot where you left it, in good light. A warning that it could not be loaded means the headset no longer has it. |
 | The ball is not where you are | Open and close the system menu. Regaining focus places the start area again. |
 | No controller models | Check `extensions/meta/render_model` in the project settings and `meta_xr_features/render_model` in the export preset. |
+| The B button changes nothing | Look for a `[depth]` entry. A warning that the headset cannot measure depth is normal on a Quest 2. |
+| With depth occlusion on, grids and tokens flicker or vanish | They lie exactly on real surfaces, and the depth measurement is coarse. Hide them with X, or switch depth off while you edit. |
+| Nothing happens when you press the trigger or A | The pointer is off because the overlays are hidden. Press X. |
 
-## 13. Testing without a headset
+## 14. Testing without a headset
 
 Two scripts check the project from a terminal:
 
@@ -652,7 +711,7 @@ Both scripts print one Jolt warning that comes from XR Tools. The smoke test als
 
 What these checks cannot tell you is how the app behaves on a headset. Passthrough, tracking, gestures and the real room have to be tried on the device.
 
-## 14. Extending the template
+## 15. Extending the template
 
 **Add an object you can pick up.**
 
@@ -669,20 +728,24 @@ What these checks cannot tell you is how the app behaves on a headset. Passthrou
 
 **Attach your own object to an anchor.** Make a scene with a `setup_scene(entity)` method and assign it to **Scene** on the `AnchorManager` node. Whatever you put in the dictionary passed to `create_anchor()` comes back as `entity.custom_data`, also after a restart, so that is where to keep what the object needs to rebuild itself.
 
+**Show or hide a set of nodes with a button.** Put the nodes in a group. Add a `Node` with `scripts/group_visibility.gd` to the stage and set its **Group**. Then connect a button's `pressed` signal to its `toggle()` method. It also works for nodes that are created later.
+
+**Keep something visible while depth occlusion is on.** Give its material a **Render Priority** below -50, the priority of the `EnvironmentDepth` node. It is then drawn before the depth of the room is written. This works for opaque materials only.
+
 **React to a button.** Add a `Node` under `Controls`, attach `scripts/xr_button.gd`, choose the hand and the action, and connect its `pressed` signal to a method.
 
 **Switch passthrough from your own code.** Call `toggle()` on the `PassthroughSwitch` node, or connect a signal to it.
 
 **Log what your code does.** Call `Log.info("your_tag", "what happened")`.
 
-## 15. Further reading
+## 16. Further reading
 
 - Godot XR documentation: [setting up XR](https://docs.godotengine.org/en/stable/tutorials/xr/setting_up_xr.html), [AR and passthrough](https://docs.godotengine.org/en/stable/tutorials/xr/ar_passthrough.html), [hand tracking](https://docs.godotengine.org/en/stable/tutorials/xr/openxr_hand_tracking.html), [OpenXR settings](https://docs.godotengine.org/en/stable/tutorials/xr/openxr_settings.html), [deploying to Android](https://docs.godotengine.org/en/stable/tutorials/xr/deploying_to_android.html)
 - Godot OpenXR Vendors manual: [passthrough](https://godotvr.github.io/godot_openxr_vendors/manual/meta/passthrough.html), [hand tracking](https://godotvr.github.io/godot_openxr_vendors/manual/meta/hand_tracking.html), [scene manager](https://godotvr.github.io/godot_openxr_vendors/manual/meta/scene_manager.html), [spatial anchors](https://godotvr.github.io/godot_openxr_vendors/manual/meta/spatial_anchors.html), [environment depth](https://godotvr.github.io/godot_openxr_vendors/manual/meta/environment_depth.html)
 - Godot XR Tools: [documentation](https://godotvr.github.io/godot-xr-tools/), in particular the [pickup function](https://godotvr.github.io/godot-xr-tools/docs/pickup/)
 - The workshop session on AR in Godot by Bastiaan Olij, from which the hand and passthrough setup of this template comes: [recording](https://www.youtube.com/watch?v=Abb5pyP1r3w)
 
-## 16. Credits and licenses
+## 17. Credits and licenses
 
 This template brings together parts and ideas from three starter projects: the Meta Scene Sample of Godot OpenXR Vendors, the EHU AR demo by Bastiaan Olij, and Quest Room Lab. It is published under the MIT License, see [LICENSE](LICENSE). The bundled addons and reused parts keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

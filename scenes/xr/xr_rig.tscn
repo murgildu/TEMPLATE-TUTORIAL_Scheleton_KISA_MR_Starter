@@ -4,6 +4,8 @@
 [ext_resource type="Script" path="res://scripts/select_button_pickup.gd" id="2_pickup_adapter"]
 [ext_resource type="Script" path="res://scripts/xr_input_log.gd" id="3_input_log"]
 [ext_resource type="Script" path="res://scripts/controller_visuals.gd" id="4_controller_visuals"]
+[ext_resource type="Script" path="res://scripts/environment_depth.gd" id="5_environment_depth"]
+[ext_resource type="Script" path="res://scripts/controller_model.gd" id="6_controller_model"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_left_hand"]
 
@@ -13,6 +15,10 @@
 
 [node name="XRCamera3D" type="XRCamera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+
+[node name="EnvironmentDepth" type="OpenXRMetaEnvironmentDepth" parent="XRCamera3D" groups=["depth_occlusion"]]
+visible = false
+script = ExtResource("5_environment_depth")
 
 [node name="LeftController" type="XRController3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 1.1, -0.35)
@@ -41,12 +47,15 @@ pose = &"grip"
 script = ExtResource("4_controller_visuals")
 
 [node name="Model" type="OpenXRFbRenderModel" parent="LeftControllerVisuals"]
+script = ExtResource("6_controller_model")
 
 [node name="Hints" type="Label3D" parent="LeftControllerVisuals"]
 transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1, 0, -1, -4.37114e-08, 0, -0.124379, -0.185838)
 pixel_size = 0.001
 text = "[Menu] Scan room
 [Trigger] Room mesh
+[X] Overlays and anchors
+[Y] Passthrough
 [Grip] Pick up"
 
 [node name="RightControllerVisuals" type="XRController3D" parent="."]
@@ -57,12 +66,14 @@ script = ExtResource("4_controller_visuals")
 
 [node name="Model" type="OpenXRFbRenderModel" parent="RightControllerVisuals"]
 render_model_type = 1
+script = ExtResource("6_controller_model")
 
 [node name="Hints" type="Label3D" parent="RightControllerVisuals"]
 transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1, 0, -1, -4.37114e-08, 0, -0.124379, -0.185838)
 pixel_size = 0.001
 text = "[Trigger] Place or remove anchor
 [A] Anchor at hand
+[B] Depth occlusion
 [Grip] Pick up"
 
 [node name="LeftHand" type="XRNode3D" parent="."]

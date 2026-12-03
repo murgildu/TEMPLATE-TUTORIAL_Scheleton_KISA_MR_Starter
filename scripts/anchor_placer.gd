@@ -24,8 +24,11 @@ extends Node
 @export var surface_gap: float = 0.002
 
 
-## Create an anchor where the pointer starts, standing upright.
+## Create an anchor where the pointer starts, standing upright. Does nothing
+## while the pointer is switched off, like a press of the pointer itself.
 func place_at_pointer() -> void:
+	if not pointer.enabled:
+		return
 	_create(Transform3D(basis_facing(Vector3.UP), pointer.global_position))
 
 

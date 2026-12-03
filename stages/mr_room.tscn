@@ -83,6 +83,7 @@ script = ExtResource("21_controller_visuals")
 
 [node name="FunctionPointer" parent="XRRig/RightPointer" instance=ExtResource("22_function_pointer")]
 distance = 6.0
+show_laser = 2
 laser_length = 1
 show_target = true
 target_radius = 0.012
@@ -107,6 +108,15 @@ script = ExtResource("18_group_visibility")
 group = &"room_mesh"
 shown = false
 
+[node name="RoomOverlayVisibility" type="Node" parent="."]
+script = ExtResource("18_group_visibility")
+group = &"room_overlays"
+
+[node name="DepthVisibility" type="Node" parent="."]
+script = ExtResource("18_group_visibility")
+group = &"depth_occlusion"
+shown = false
+
 [node name="Controls" type="Node" parent="."]
 
 [node name="ScanRoom" type="Node" parent="Controls"]
@@ -116,10 +126,23 @@ script = ExtResource("19_xr_button")
 script = ExtResource("19_xr_button")
 action = "trigger_click"
 
+[node name="ToggleOverlays" type="Node" parent="Controls"]
+script = ExtResource("19_xr_button")
+action = "ax_button"
+
+[node name="TogglePassthrough" type="Node" parent="Controls"]
+script = ExtResource("19_xr_button")
+action = "by_button"
+
 [node name="PlaceAnchorAtHand" type="Node" parent="Controls"]
 script = ExtResource("19_xr_button")
 hand = "right_hand"
 action = "ax_button"
+
+[node name="ToggleDepth" type="Node" parent="Controls"]
+script = ExtResource("19_xr_button")
+hand = "right_hand"
+action = "by_button"
 
 [node name="FallbackFloor" type="StaticBody3D" parent="."]
 
@@ -139,7 +162,12 @@ pinned_tags = PackedStringArray("room", "anchors")
 [connection signal="pointing_event" from="XRRig/RightPointer/FunctionPointer" to="AnchorPlacer" method="_on_pointing_event"]
 [connection signal="pressed" from="Controls/PlaceAnchorAtHand" to="AnchorPlacer" method="place_at_pointer"]
 [connection signal="pressed" from="Controls/ScanRoom" to="SceneCapture" method="rescan"]
+[connection signal="pressed" from="Controls/ToggleDepth" to="DepthVisibility" method="toggle"]
+[connection signal="pressed" from="Controls/ToggleOverlays" to="RoomOverlayVisibility" method="toggle"]
+[connection signal="pressed" from="Controls/TogglePassthrough" to="PassthroughSwitch" method="toggle"]
 [connection signal="pressed" from="Controls/ToggleRoomMesh" to="RoomMeshVisibility" method="toggle"]
+[connection signal="visibility_changed" from="RoomOverlayVisibility" to="XRRig/AnchorManager" method="set_visible"]
+[connection signal="visibility_changed" from="RoomOverlayVisibility" to="XRRig/RightPointer/FunctionPointer" method="set_enabled"]
 [connection signal="xr_failed_to_initialize" from="StartXR" to="StartArea" method="place"]
 [connection signal="xr_started" from="StartXR" to="AnchorPersistence" method="load_saved"]
 [connection signal="xr_started" from="StartXR" to="StartArea" method="place"]
