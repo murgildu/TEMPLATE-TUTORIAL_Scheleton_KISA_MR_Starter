@@ -1,0 +1,45 @@
+[gd_scene format=3 uid="uid://ys2vg5j8nnck"]
+
+[ext_resource type="Script" path="res://scripts/log_panel.gd" id="1_log_panel"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_slate"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.025, 0.045, 0.067, 0.88)
+
+[sub_resource type="QuadMesh" id="QuadMesh_slate"]
+material = SubResource("StandardMaterial3D_slate")
+size = Vector2(0.96, 0.52)
+
+[node name="LogPanel" type="Node3D"]
+script = ExtResource("1_log_panel")
+
+[node name="Slate" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("QuadMesh_slate")
+
+[node name="Title" type="Label3D" parent="."]
+position = Vector3(-0.45, 0.24, 0.004)
+pixel_size = 0.0007
+render_priority = 2
+outline_render_priority = 1
+modulate = Color(0.388, 0.835, 0.894, 1)
+outline_modulate = Color(0.027, 0.067, 0.11, 1)
+text = "RECENT LOG"
+font_size = 26
+outline_size = 6
+horizontal_alignment = 0
+vertical_alignment = 0
+
+[node name="Text" type="Label3D" parent="."]
+position = Vector3(-0.45, 0.2, 0.004)
+pixel_size = 0.0007
+render_priority = 2
+outline_render_priority = 1
+modulate = Color(0.906, 0.941, 0.965, 1)
+outline_modulate = Color(0.027, 0.067, 0.11, 1)
+text = "Log entries appear here."
+font_size = 28
+outline_size = 6
+horizontal_alignment = 0
+vertical_alignment = 0

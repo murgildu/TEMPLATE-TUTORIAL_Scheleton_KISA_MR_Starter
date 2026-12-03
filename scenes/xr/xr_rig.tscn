@@ -1,0 +1,116 @@
+[gd_scene format=3 uid="uid://dms2jlpyvnvmo"]
+
+[ext_resource type="PackedScene" path="res://addons/godot-xr-tools/functions/function_pickup.tscn" id="1_pickup"]
+[ext_resource type="Script" path="res://scripts/select_button_pickup.gd" id="2_pickup_adapter"]
+[ext_resource type="Script" path="res://scripts/xr_input_log.gd" id="3_input_log"]
+[ext_resource type="Script" path="res://scripts/controller_visuals.gd" id="4_controller_visuals"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_left_hand"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_right_hand"]
+
+[node name="XRRig" type="XROrigin3D"]
+
+[node name="XRCamera3D" type="XRCamera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+
+[node name="LeftController" type="XRController3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 1.1, -0.35)
+tracker = &"left_hand"
+
+[node name="FunctionPickup" parent="LeftController" instance=ExtResource("1_pickup")]
+script = ExtResource("2_pickup_adapter")
+
+[node name="InputLog" type="Node" parent="LeftController"]
+script = ExtResource("3_input_log")
+
+[node name="RightController" type="XRController3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 1.1, -0.35)
+tracker = &"right_hand"
+
+[node name="FunctionPickup" parent="RightController" instance=ExtResource("1_pickup")]
+script = ExtResource("2_pickup_adapter")
+
+[node name="InputLog" type="Node" parent="RightController"]
+script = ExtResource("3_input_log")
+
+[node name="LeftControllerVisuals" type="XRController3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 1.1, -0.35)
+tracker = &"left_hand"
+pose = &"grip"
+script = ExtResource("4_controller_visuals")
+
+[node name="Model" type="OpenXRFbRenderModel" parent="LeftControllerVisuals"]
+
+[node name="Hints" type="Label3D" parent="LeftControllerVisuals"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1, 0, -1, -4.37114e-08, 0, -0.124379, -0.185838)
+pixel_size = 0.001
+text = "[Grip] Pick up"
+
+[node name="RightControllerVisuals" type="XRController3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 1.1, -0.35)
+tracker = &"right_hand"
+pose = &"grip"
+script = ExtResource("4_controller_visuals")
+
+[node name="Model" type="OpenXRFbRenderModel" parent="RightControllerVisuals"]
+render_model_type = 1
+
+[node name="Hints" type="Label3D" parent="RightControllerVisuals"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1, 0, -1, -4.37114e-08, 0, -0.124379, -0.185838)
+pixel_size = 0.001
+text = "[Grip] Pick up"
+
+[node name="LeftHand" type="XRNode3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 1, -0.5)
+tracker = &"/user/hand_tracker/left"
+show_when_tracked = true
+
+[node name="OpenXRFbHandTrackingMesh" type="OpenXRFbHandTrackingMesh" parent="LeftHand"]
+material = SubResource("StandardMaterial3D_left_hand")
+
+[node name="XRHandModifier3D" type="XRHandModifier3D" parent="LeftHand/OpenXRFbHandTrackingMesh"]
+
+[node name="InputLog" type="Node" parent="LeftHand"]
+script = ExtResource("3_input_log")
+
+[node name="RightHand" type="XRNode3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 1, -0.5)
+tracker = &"/user/hand_tracker/right"
+show_when_tracked = true
+
+[node name="OpenXRFbHandTrackingMesh" type="OpenXRFbHandTrackingMesh" parent="RightHand"]
+hand = 1
+material = SubResource("StandardMaterial3D_right_hand")
+bones/0/name = "RightPalm"
+bones/1/name = "RightHand"
+bones/2/name = "RightThumbMetacarpal"
+bones/3/name = "RightThumbProximal"
+bones/4/name = "RightThumbDistal"
+bones/5/name = "RightThumbTip"
+bones/6/name = "RightIndexMetacarpal"
+bones/7/name = "RightIndexProximal"
+bones/8/name = "RightIndexIntermediate"
+bones/9/name = "RightIndexDistal"
+bones/10/name = "RightIndexTip"
+bones/11/name = "RightMiddleMetacarpal"
+bones/12/name = "RightMiddleProximal"
+bones/13/name = "RightMiddleIntermediate"
+bones/14/name = "RightMiddleDistal"
+bones/15/name = "RightMiddleTip"
+bones/16/name = "RightRingMetacarpal"
+bones/17/name = "RightRingProximal"
+bones/18/name = "RightRingIntermediate"
+bones/19/name = "RightRingDistal"
+bones/20/name = "RightRingTip"
+bones/21/name = "RightLittleMetacarpal"
+bones/22/name = "RightLittleProximal"
+bones/23/name = "RightLittleIntermediate"
+bones/24/name = "RightLittleDistal"
+bones/25/name = "RightLittleTip"
+
+[node name="XRHandModifier3D" type="XRHandModifier3D" parent="RightHand/OpenXRFbHandTrackingMesh"]
+hand_tracker = &"/user/hand_tracker/right"
+
+[node name="InputLog" type="Node" parent="RightHand"]
+script = ExtResource("3_input_log")

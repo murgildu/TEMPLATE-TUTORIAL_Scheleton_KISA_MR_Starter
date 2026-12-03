@@ -1,0 +1,32 @@
+[gd_scene format=3 uid="uid://dtp11odexsthr"]
+
+[ext_resource type="PackedScene" path="res://addons/godot-xr-tools/objects/pickable.tscn" id="1_pickable"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_ball"]
+friction = 0.7
+bounce = 0.5
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_ball"]
+radius = 0.08
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ball"]
+albedo_color = Color(0.357, 0.878, 0.757, 1)
+metallic = 0.2
+roughness = 0.4
+
+[sub_resource type="SphereMesh" id="SphereMesh_ball"]
+material = SubResource("StandardMaterial3D_ball")
+radius = 0.08
+height = 0.16
+
+[node name="Ball" instance=ExtResource("1_pickable")]
+mass = 0.2
+physics_material_override = SubResource("PhysicsMaterial_ball")
+continuous_cd = true
+release_mode = 0
+
+[node name="CollisionShape3D" parent="." index="0"]
+shape = SubResource("SphereShape3D_ball")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." index="1"]
+mesh = SubResource("SphereMesh_ball")

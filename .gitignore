@@ -1,0 +1,17 @@
+# Godot 4+ import cache and editor state
+.godot/
+
+# Android build template (reinstall with Project > Install Android Build Template)
+/android/
+
+# Build outputs and signing material
+/builds/
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+export_credentials.cfg
+
+# Logs copied from a headset by tools/pull_logs.sh
+/logs_from_headset/
