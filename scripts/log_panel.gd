@@ -7,6 +7,10 @@ extends Node3D
 ## Longer entries are cut to this many characters.
 @export var max_characters: int = 66
 
+## Entries below this level are left out. Set it to Debug to also see every
+## button, gesture and tracking change.
+@export_enum("Debug", "Info", "Warn", "Error") var lowest_level: int = 1
+
 @onready var _text: Label3D = $Text
 
 
@@ -21,6 +25,6 @@ func _on_entry_added(_line: String, _level: int) -> void:
 
 func _refresh() -> void:
 	var lines := PackedStringArray()
-	for line in Log.recent(max_lines):
+	for line in Log.recent(max_lines, lowest_level):
 		lines.append(line.left(max_characters))
 	_text.text = "\n".join(lines)

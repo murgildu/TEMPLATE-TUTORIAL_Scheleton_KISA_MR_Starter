@@ -5,6 +5,11 @@ extends Node
 ##
 ## This is how to find out which actions a headset emits for tracked hands
 ## compared with controllers.
+##
+## Buttons and tracking changes are logged at debug level, because there are
+## a lot of them: they are always in the log file, and on the log panel only
+## when its lowest level is set to Debug. Profile changes and pickups are
+## logged at info level.
 
 var _tag: String = "input"
 
@@ -38,11 +43,11 @@ func _on_tracking_changed(tracking: bool) -> void:
 	var hand_tracker := XRServer.get_tracker(_tracked_node.tracker) as XRHandTracker
 	if hand_tracker and tracking:
 		data["source"] = _hand_source_name(hand_tracker.hand_tracking_source)
-	Log.info(_tag, "Tracking found" if tracking else "Tracking lost", data)
+	Log.debug(_tag, "Tracking found" if tracking else "Tracking lost", data)
 
 
 func _on_button_pressed(action: String) -> void:
-	Log.info(_tag, "Pressed " + action)
+	Log.debug(_tag, "Pressed " + action)
 
 
 func _on_button_released(action: String) -> void:

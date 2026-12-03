@@ -27,9 +27,10 @@ const LEVEL_NAMES: PackedStringArray = ["DEBUG", "INFO", "WARN", "ERROR"]
 var minimum_level: Level = Level.DEBUG
 
 ## How many entries [method recent] can return.
-var history_size: int = 200
+var history_size: int = 500
 
 var _history: PackedStringArray = []
+var _history_levels: PackedInt32Array = []
 
 
 func _ready() -> void:
@@ -64,9 +65,16 @@ func error(tag: String, message: String, data: Dictionary = {}) -> void:
 	_add(Level.ERROR, tag, message, data)
 
 
-## The most recent entries, oldest first.
-func recent(count: int = 20) -> PackedStringArray:
-	return _history.slice(maxi(0, _history.size() - count))
+## The most recent entries at or above [param lowest_level], oldest first.
+func recent(count: int = 20, lowest_level: int = Level.DEBUG) -> PackedStringArray:
+	var found := PackedStringArray()
+	var index := _history.size() - 1
+	while index >= 0 and found.size() < count:
+		if _history_levels[index] >= lowest_level:
+			found.append(_history[index])
+		index -= 1
+	found.reverse()
+	return found
 
 
 func _add(level: Level, tag: String, message: String, data: Dictionary) -> void:
@@ -88,8 +96,10 @@ func _add(level: Level, tag: String, message: String, data: Dictionary) -> void:
 			print(line)
 
 	_history.append(line)
+	_history_levels.append(level)
 	if _history.size() > history_size:
 		_history = _history.slice(_history.size() - history_size)
+		_history_levels = _history_levels.slice(_history_levels.size() - history_size)
 
 	entry_added.emit(line, level)
 
