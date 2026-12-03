@@ -651,8 +651,22 @@ func _test_plushie(stage: Node3D) -> void:
 
 	area.place()
 	await _frames(60)
+	var ball: Node3D = area.get_node("Ball")
 	_check("plushie: a pickable on the pickable layer", plushie.has_method("pick_up") and plushie.collision_layer == 4)
-	_check("plushie: standing on the floor it is let go, and stays upright",
+	_check("plushie: hovers beside the ball, held still and facing the user, until it is picked up",
+			plushie.freeze and plushie.global_position.distance_to(ball.global_position) < 0.45
+			and absf(plushie.global_position.z - ball.global_position.z) < 0.01
+			and (-plushie.global_basis.z).dot(Vector3.BACK) > 0.99
+			and animations.current_animation == "Idle",
+			[plushie.freeze, plushie.global_position, -plushie.global_basis.z, animations.current_animation])
+	await _frames(300)
+	_check("plushie: it stays there as long as nobody takes it",
+			plushie.freeze and plushie.global_position.distance_to(ball.global_position) < 0.45)
+
+	# Set down frozen on a surface, it lets itself go.
+	plushie.global_transform = Transform3D(Basis(), Vector3(0.45, 0.02, -0.9))
+	await _frames(30)
+	_check("plushie: set down on the floor it lets itself go, and stays upright",
 			not plushie.freeze and absf(plushie.global_position.y) < 0.03 and plushie.global_basis.y.dot(Vector3.UP) > 0.999,
 			[plushie.freeze, plushie.global_position, plushie.global_basis.y])
 

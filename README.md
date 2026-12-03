@@ -64,7 +64,7 @@ One unit in Godot is one metre in your room. The `XROrigin3D` node is the point 
 - It shows controller models while you hold the controllers, and hand meshes while your hands are tracked. You can switch between the two at any time.
 - It loads the headset's scan of your room. Every floor, wall and piece of furniture the headset knows gets a tinted grid and a label, and becomes solid for virtual objects.
 - A ball and a cube hover in front of you. Pick one up with a controller or with your hand, then drop or throw it. It lands on your real floor and furniture.
-- A small plushie walks about on your floor. It turns away from your walls and furniture. Pick it up and put it on a table, and it walks about on the table without falling off.
+- A small plushie hovers next to them. Take it and put it down: on the floor it walks about and turns away from your walls and furniture, and on a table it walks about without falling off.
 - The right controller has a pointer. Point at a wall, the floor or a table and press the trigger to leave a small marker there: a **spatial anchor**. Markers stay where you put them and are still there the next time you start the app.
 - Three buttons change what you see: one hides the grids, markers and pointer, so only the ball and your room are left; one switches passthrough off, which leaves the grids as a drawing of your room in the dark; one switches on **depth occlusion**, so real things hide the virtual things behind them.
 - Three panels stand in a row two and a half metres ahead. The middle one shows the most recent log entries, and its bottom lines always say what room is loaded and how many anchors there are. The ones to its left and right list what hands and controllers can do. Those two are ordinary 2D interface pages shown in the room.
@@ -269,7 +269,7 @@ Plushie              XRToolsPickable (a RigidBody3D)    scripts/wanderer.gd
 - **It moves by setting its own velocity** along the ground and leaving the vertical part to gravity. Rotation around the two horizontal axes is locked (**Axis Lock** in the Inspector), so it cannot fall over. The lock is lifted while it is held, and when you let go it is set back on its feet.
 - **The model brings its own animations.** A `.glb` file is imported as a scene with an `AnimationPlayer`. The script only names which clip belongs to which state. The walking speed is chosen to match the walk clip, so the feet do not slide.
 
-It starts on the floor in front of you. `StartArea` holds physics bodies still until something touches them, but the plushie lets itself go as soon as `GroundRay` finds ground under it.
+It starts hovering next to the ball and the cube, held still by `StartArea` like them, and it starts walking once you have put it down somewhere. If it is ever held still while it stands on something, it lets itself go as soon as `GroundRay` finds the ground.
 
 ### The panels
 

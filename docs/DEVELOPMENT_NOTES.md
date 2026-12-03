@@ -216,17 +216,19 @@ Asked for on 2026-12-04, as a simple way to show what the room scan makes possib
 - **Walking speed** is 0.14 m/s. It was measured from the walk clip: the foot travels 0.38 model units during 0.44 seconds of ground contact, and the model is scaled by 0.16.
 - **Import settings are kept minimal.** Setting loop modes in the import file makes Godot write about 2,000 lines per animation, so the three clips in use are set to loop in the script instead. `nodes/use_name_suffixes` is off, because with it on the clip `Sit_Loop` is renamed to `Sit` and collides with the existing one.
 - **Axis locks also hold a held body.** With rotation locked on two axes, the plushie stayed upright in the hand whatever the hand did. The locks are lifted on pick-up and set again on drop.
-- **It starts under `StartArea`**, on the floor, and unfreezes itself once it has ground under it. Regaining focus brings it back in front of the user.
+- **It starts under `StartArea`**, hovering 42 cm to the right of centre, next to the ball and the cube, facing the user, and is held still like them until it is picked up. Regaining focus brings it back there. Its first start spot was on the floor 90 cm ahead; on the headset that was beyond a wall, the same mistake as with the panels: a spot that far from the user is not reliably inside the room. It still unfreezes itself whenever it is frozen with ground under it.
 - The smoke test lets it wander for half a minute, marches it into a wall and around a table top, and picks it up at an angle and drops it. It was run three times, since the walk is random.
 
 Headset check:
 
-1. A plushie stands on the floor ahead and to the right, then starts walking and stopping.
-2. It turns away from walls and furniture and does not walk through them.
-3. Pick it up, by hand or with a controller, and put it on a table. It walks about on the table and does not fall off.
+1. A plushie hovers to the right of the ball, facing you, and stays there until you take it.
+2. Put on the floor, it walks and stops, turns away from walls and furniture, and does not walk through them.
+3. Put on a table, it walks about on the table and does not fall off.
 4. Held at an angle and let go, it lands on its feet.
 5. Its feet do not slide much while it walks, and it is a sensible size.
 6. Frame rate is still smooth.
+
+First headset report, 2026-12-04: it moves all right, but it started outside the room. The start spot was changed as described above.
 
 Things only the headset can tell: how it looks, whether the scale and speed feel right, and how it behaves at the edges of the real scan, where the floor of the scan ends and only the fallback floor is left.
 

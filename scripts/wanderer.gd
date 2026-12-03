@@ -57,9 +57,13 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	# In a hand or in the air there is nothing to walk on.
-	if is_picked_up() or not _ground_ray.is_colliding():
+	# In a hand or in the air there is nothing to walk on. In the air and
+	# frozen means the start area is holding it up until someone takes it.
+	if is_picked_up():
 		_animations.play(held_animation, 0.2)
+		return
+	if not _ground_ray.is_colliding():
+		_animations.play(rest_animation if freeze else held_animation, 0.2)
 		return
 
 	# Standing on something, and nothing holds it: let physics have it. The

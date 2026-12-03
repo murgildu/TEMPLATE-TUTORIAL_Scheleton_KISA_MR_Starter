@@ -164,7 +164,8 @@ position = Vector3(0.12, 1.1, -0.45)
 position = Vector3(-0.12, 1.1, -0.45)
 
 [node name="Plushie" parent="StartArea" instance=ExtResource("29_plushie")]
-position = Vector3(0.45, 0.02, -0.9)
+position = Vector3(0.42, 0.97, -0.45)
+rotation = Vector3(0, 3.1415927, 0)
 
 [node name="HelpHands" parent="StartArea" instance=ExtResource("26_help_panel")]
 position = Vector3(-1.607, 1.5, -1.915)
