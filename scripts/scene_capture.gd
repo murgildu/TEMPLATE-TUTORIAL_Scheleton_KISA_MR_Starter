@@ -5,6 +5,9 @@ extends Node
 ## This node handles the cases around that: no scan exists yet, the user asks
 ## for a new one, a scan was just finished or cancelled, or the app has not
 ## been given permission to read spatial data.
+##
+## Log entries use two tags. "room" says what is loaded at the moment, and the
+## log panel keeps the newest of those in view. "scan" follows a scan request.
 
 ## The Scene Manager, a child of the XROrigin3D.
 @export var scene_manager: OpenXRFbSceneManager
@@ -49,12 +52,12 @@ func rescan() -> void:
 	_last_request_msec = now
 
 	if not scene_manager.is_scene_capture_supported():
-		Log.warn("room", "This headset or runtime cannot scan the room from an app")
+		Log.warn("scan", "This headset or runtime cannot scan the room from an app")
 		return
 
-	Log.info("room", "Asking the headset for a room scan")
+	Log.info("scan", "Asking the headset for a room scan")
 	if not scene_manager.request_scene_capture():
-		Log.warn("room", "The headset did not start the room scan")
+		Log.warn("scan", "The headset did not start the room scan")
 
 
 func _on_scene_data_missing() -> void:
@@ -69,11 +72,11 @@ func _on_scene_data_missing() -> void:
 
 func _on_scene_capture_completed(success: bool) -> void:
 	if not success:
-		Log.warn("room", "The room scan was cancelled or failed. The previous room is kept.")
+		Log.warn("scan", "The room scan was cancelled or failed. The previous room is kept.")
 		return
 
 	# The user may have changed anything, so the room is built again from scratch.
-	Log.info("room", "Room scan finished. Rebuilding the room.")
+	Log.info("scan", "Room scan finished. Rebuilding the room.")
 	_reload_room()
 
 

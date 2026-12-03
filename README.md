@@ -62,7 +62,7 @@ One unit in Godot is one metre in your room. The `XROrigin3D` node is the point 
 - It shows controller models while you hold the controllers, and hand meshes while your hands are tracked. You can switch between the two at any time.
 - It loads the headset's scan of your room. Every floor, wall and piece of furniture the headset knows gets a tinted grid and a label, and becomes solid for virtual objects.
 - A ball hovers in front of you. Pick it up with a controller or with your hand, then drop or throw it. It lands on your real floor and furniture.
-- A panel in the room shows the most recent log entries.
+- A panel in the room shows the most recent log entries. Its bottom line always says what room is loaded.
 - Each time the app regains focus, for example after you close the system menu or finish a room scan, the ball and the panel return in front of you.
 
 | Input | Action |
@@ -221,7 +221,7 @@ XRRig                          XROrigin3D
 | `room_mesh.gd` | `blueprints/room/room_mesh.tscn` | Builds the wireframe of the captured room mesh. |
 | `group_visibility.gd` | `RoomMeshVisibility` | Shows or hides a whole group of nodes. |
 | `xr_button.gd` | The children of `Controls` | Turns one button of one hand into a signal. |
-| `log_panel.gd` | `LogPanel` | Shows the latest log entries on a panel. |
+| `log_panel.gd` | `LogPanel` | Shows the latest log entries on a panel, and keeps the newest entry of chosen tags pinned below them. |
 
 Two more autoloads, `XRToolsUserSettings` and `XRToolsRumbleManager`, are registered by the XR Tools plugin for its own nodes.
 
@@ -367,7 +367,7 @@ The materials are in `assets/materials/`. They all use `assets/shaders/room_grid
 | You cancel the scan | Nothing changes. |
 | The app may not read spatial data | `SceneCapture` asks for the permission and loads the room once it is granted. |
 
-Entities arrive one by one, and the headset does not say when the last one has come. `SceneCapture` waits for half a second of silence and then writes one summary to the log, for example `Room loaded: 9 pieces {"floor":1,"wall_face":4,"table":1,…}`.
+Entities arrive one by one, and the headset does not say when the last one has come. `SceneCapture` waits for half a second of silence and then writes one summary to the log, for example `Room loaded: 9 pieces {"floor":1,"wall_face":4,"table":1,…}`. The log panel keeps that entry on its bottom line until the room changes.
 
 ## 9. The Meta API in this project
 
@@ -439,7 +439,7 @@ Log.error("anchors", "Could not write the anchor file")
 The first argument is a tag that says which part of the app is speaking. The optional dictionary is appended as JSON. Every entry carries the time and the level:
 
 ```
-15:27:48.738 INFO  [app] TEMPLATE-TUTORIAL_Scheleton_KISA_MR_Starter 0.1.0 started {"debug_build":true,"device":"Quest 3","driver":"vulkan","godot":"4.7-stable (official)","renderer":"mobile"}
+15:27:48.738 INFO  [app] TEMPLATE-TUTORIAL_Scheleton_KISA_MR_Starter 0.1.0 started {"date":"2026-12-03","debug_build":true,"device":"Quest 3","driver":"vulkan","godot":"4.7-stable (official)","renderer":"mobile"}
 ```
 
 Use `debug` for things that happen many times a second or that only matter while hunting a problem, and `info` for things worth knowing about.
@@ -448,11 +448,26 @@ Use `debug` for things that happen many times a second or that only matter while
 
 | Where | How |
 |---|---|
-| In the headset | The log panel in the room shows the latest entries at level *Info* and above. To also see every button, gesture and tracking change, select the `LogPanel` node and set **Lowest Level** to *Debug*. |
+| In the headset | The log panel in the room. See below. |
 | Live, over USB | `adb logcat -s godot` |
-| Afterwards, as files | The engine writes everything, at every level and including engine and script errors, to `user://logs/mr_starter.log` and keeps the files of the last few sessions. With the headset connected, `tools/pull_logs.sh` copies them into `logs_from_headset/`. This only works for debug builds. |
+| Afterwards, as files | The engine writes everything, at every level and including engine and script errors, to `user://logs/`. See below. |
 
-File logging is a Godot feature, switched on under **Project Settings > Debug > File Logging**.
+**The log panel** has two parts:
+
+- The upper part rolls. It shows the 12 latest entries at level *Info* and above, and each new entry pushes the oldest one out. To also see every button, gesture and tracking change, select the `LogPanel` node and set **Lowest Level** to *Debug*.
+- The bottom part is pinned. It shows the newest entry of each tag listed in the panel's **Pinned Tags**, in full, and nothing pushes it out. The template pins `room`, so you can always read what room is loaded. Add a tag there when something of your own must stay in view.
+
+**The log files** are a Godot feature, switched on under **Project Settings > Debug > File Logging**. One file holds one session, from starting the app to closing it:
+
+- `mr_starter.log` is always the latest session.
+- When the app starts again, the engine renames that file to `mr_starter<date>T<time>.log` and begins a new one. The time in a file name is therefore the moment the *next* session started, not the moment its own session began. The file with the newest time in its name is the session before the latest.
+- The files of the last few sessions are kept.
+
+With the headset connected, `tools/pull_logs.sh` copies the files into `logs_from_headset/` and lists when each session began. This only works for debug builds. Button and tracking entries make up most of a file. To read it without them:
+
+```
+grep -v ' DEBUG ' logs_from_headset/mr_starter.log
+```
 
 ### What to look for
 
@@ -464,8 +479,11 @@ File logging is a Godot feature, switched on under **Project Settings > Debug > 
 | `[passthrough] Passthrough is on` | The passthrough request was accepted. |
 | `[input:left_hand] Interaction profile is now …` | Which kind of device drives that hand: a controller or a tracked hand. |
 | `[input:left_hand] Picked up Ball` | A pickup. |
-| `[room] Room loaded: 9 pieces {…}` | The room scan was turned into nodes, with the number of pieces per label. |
-| `[controls] ScanRoom: menu_button on left_hand` | A mapped button was pressed. |
+| `[room] Room loaded: 9 pieces {…}` | The room scan was turned into nodes, with the number of pieces per label. Pinned on the panel. |
+| `[room] The headset has no scan of this room` | There is nothing to load. The app asks for a scan next. |
+| `[scan] Asking the headset for a room scan` | A scan was requested. It is followed by `Room scan finished` or by a warning that it was cancelled. |
+| `[view] RoomMeshVisibility is shown` | A group of nodes was shown or hidden. |
+| `[controls] ScanRoom: menu_button on left_hand` | A mapped button was pressed. Written at level *Debug*, so it is in the files but not on the panel. |
 | `[start_area] Placed in front of the user` | The ball and the panel were brought to you. |
 
 ### Common problems
@@ -476,7 +494,7 @@ File logging is a Godot feature, switched on under **Project Settings > Debug > 
 | The log says `XR did not start` | OpenXR could not be initialised. Check that the export preset uses XR mode OpenXR with the Meta plugin enabled. On a computer without a headset this message is expected. |
 | No hand meshes | Hand tracking must be switched on in the headset's own settings. Hand tracking needs reasonable light. |
 | A hand does not grab | Close the whole hand around the object; a pinch is not enough. If that does not work, set the panel to *Debug* and check which interaction profile and which actions your headset reports for hands. |
-| No grids on your floor and walls | Look for a `[room]` entry. `Room loaded: 0 pieces`, or no entry at all, means there is no scan of this room: press the left Menu button. A warning about permission means the app was not allowed to use spatial data: allow it in the headset's app permissions. |
+| No grids on your floor and walls | Read the pinned line at the bottom of the panel. An empty line, or `The headset has no scan of this room`, means there is nothing to load: press the left Menu button. A warning about permission means the app was not allowed to use spatial data: allow it in the headset's app permissions. |
 | The grids do not line up with the room | The scan is out of date or was made carelessly. Scan again. |
 | The ball is not where you are | Open and close the system menu. Regaining focus places the start area again. |
 | No controller models | Check `extensions/meta/render_model` in the project settings and `meta_xr_features/render_model` in the export preset. |

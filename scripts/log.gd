@@ -31,6 +31,7 @@ var history_size: int = 500
 
 var _history: PackedStringArray = []
 var _history_levels: PackedInt32Array = []
+var _latest_by_tag: Dictionary[String, String] = {}
 
 
 func _ready() -> void:
@@ -42,6 +43,7 @@ func _ready() -> void:
 		"driver": RenderingServer.get_current_rendering_driver_name(),
 		"device": OS.get_model_name(),
 		"debug_build": OS.is_debug_build(),
+		"date": Time.get_date_string_from_system(),
 	})
 
 
@@ -77,6 +79,13 @@ func recent(count: int = 20, lowest_level: int = Level.DEBUG) -> PackedStringArr
 	return found
 
 
+## The newest entry written with [param tag] at Info level or above, or an
+## empty string. Unlike [method recent] it never drops out of the history, so
+## it suits a status that must stay readable, such as the state of the room.
+func latest(tag: String) -> String:
+	return _latest_by_tag.get(tag, "")
+
+
 func _add(level: Level, tag: String, message: String, data: Dictionary) -> void:
 	if level < minimum_level:
 		return
@@ -97,6 +106,8 @@ func _add(level: Level, tag: String, message: String, data: Dictionary) -> void:
 
 	_history.append(line)
 	_history_levels.append(level)
+	if level >= Level.INFO:
+		_latest_by_tag[tag] = line
 	if _history.size() > history_size:
 		_history = _history.slice(_history.size() - history_size)
 		_history_levels = _history_levels.slice(_history_levels.size() - history_size)

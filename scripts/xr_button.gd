@@ -41,7 +41,7 @@ func _bind(tracker: XRPositionalTracker) -> void:
 
 func _on_button_pressed(action_name: String) -> void:
 	if action_name == action:
-		Log.info("controls", "%s: %s on %s" % [name, action, hand])
+		Log.debug("controls", "%s: %s on %s" % [name, action, hand])
 		pressed.emit()
 
 

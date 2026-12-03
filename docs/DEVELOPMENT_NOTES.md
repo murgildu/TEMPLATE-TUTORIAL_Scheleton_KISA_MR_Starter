@@ -76,6 +76,17 @@ The `Room loaded` entry was written both times. It was hard to find for two reas
 - On the panel it is one of 12 rolling lines. Every wireframe toggle wrote two entries and every pickup and drop one each, so it was gone a few seconds after it appeared. It was also cut off after 66 characters, before most of the label counts.
 - Among the files, the newest session is always `mr_starter.log`. The file whose name carries the newest time holds the session before it, because the engine names a file when it puts it aside.
 
+Changes made in response. They were built after the headset test, so they have only been checked on desktop:
+
+- The log panel has a pinned part at the bottom. It shows the newest entry of each tag in its `pinned_tags` property, in full and wrapped, through the new `Log.latest(tag)`. The template pins `room`.
+- Entries that follow a scan request now use the tag `scan`. The tag `room` is left for what is loaded, so a cancelled scan does not replace the room summary on the panel.
+- `xr_button.gd` logs a press at debug level. The effect of the press is already logged by the node that reacts to it.
+- Rolling entries are cut at 88 characters instead of 66. At 66 the profile name of an `Interaction profile is now …` entry was cut off, and the slate has room for more.
+- The app's start entry carries the date. `tools/pull_logs.sh` lists the sessions with the time each one began and marks the latest.
+- The smoke test measures the panel: the pinned part must hold a room entry with all 16 labels, stay clear of 12 rolling entries, and fit on the slate.
+
+To look at during the next headset test: the pinned line is readable at the bottom of the panel and does not touch the entries above it.
+
 ## Working rules
 
 - One branch per build step or pair of steps. It is merged into `main` after its headset check passes.

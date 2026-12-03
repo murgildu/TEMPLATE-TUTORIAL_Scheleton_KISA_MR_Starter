@@ -73,7 +73,7 @@ func _initialize() -> void:
 	await _test_room_surfaces(stage)
 	await _test_room_mesh_and_controls(stage)
 	await _test_scene_capture(stage)
-	_test_log(stage)
+	await _test_log(stage)
 
 	print("SMOKE RESULT: %d failure(s)" % _failures)
 	quit(1 if _failures else 0)
@@ -271,5 +271,48 @@ func _test_log(stage: Node3D) -> void:
 	_check("the button stream is still available on request",
 			"\n".join(log_node.recent(500, 0)).contains("Pressed select_button"))
 
-	print("log panel:")
-	print(stage.get_node("StartArea/LogPanel/Text").text)
+	# Plenty happens after the room has loaded. The rolling part of the panel
+	# moves on; the pinned part must keep the room entry, however long it is.
+	var panel := stage.get_node("StartArea/LogPanel")
+	var text: Label3D = panel.get_node("Text")
+	var pinned: Label3D = panel.get_node("Pinned")
+	_check("log panel: the room entry is pinned", pinned.text.contains("Room loaded: 3 pieces"), pinned.text)
+
+	var every_label := {}
+	for label: String in ["bed", "ceiling", "couch", "door_frame", "floor", "global_mesh",
+			"invisible_wall_face", "lamp", "other", "plant", "screen", "storage", "table",
+			"wall_art", "wall_face", "window_frame"]:
+		every_label[label] = 12
+	log_node.info("room", "Room loaded: 192 pieces", every_label)
+	for i in 40:
+		log_node.info("input:right_hand", "Interaction profile is now /interaction_profiles/ext/hand_interaction_ext")
+	await _frames(3)
+
+	_check("log panel: rolling part has moved on", not text.text.contains("Room loaded"))
+	_check("log panel: pinned part keeps the whole room entry",
+			pinned.text.contains("Room loaded: 192 pieces") and pinned.text.ends_with('"window_frame":12}'),
+			pinned.text)
+	_check("log panel: the latest entry per tag is what is pinned",
+			log_node.latest("room").contains("192 pieces") and log_node.latest("no_such_tag") == "")
+
+	# Label sizes are known without drawing anything, so the layout can be checked here.
+	var slate: Vector2 = panel.get_node("Slate").mesh.size
+	var text_box := text.get_aabb()
+	var pinned_box := pinned.get_aabb()
+	var text_bottom := text.position.y + text_box.position.y
+	var pinned_top := pinned.position.y + pinned_box.end.y
+	_check("log panel: twelve rolling entries were measured", text_box.size.y > 0.3, str(text_box))
+	_check("log panel: pinned part is wrapped over several rows",
+			pinned_box.size.y > 2.5 * text_box.size.y / panel.max_lines, str(pinned_box))
+	_check("log panel: pinned part stays clear of the rolling part",
+			pinned_top < text_bottom - 0.02, "%.3f against %.3f" % [pinned_top, text_bottom])
+	_check("log panel: everything fits on the slate",
+			pinned.position.y + pinned_box.position.y > -slate.y / 2.0
+			and pinned.position.x + pinned_box.end.x < slate.x / 2.0
+			and text.position.x + text_box.end.x < slate.x / 2.0,
+			"pinned %s, text %s, slate %s" % [pinned_box, text_box, slate])
+
+	print("log panel, rolling part:")
+	print(text.text)
+	print("log panel, pinned part:")
+	print(pinned.text)
